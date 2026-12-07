@@ -1,0 +1,163 @@
+import Link from "next/link";
+import {
+  Presentation,
+  HeartHandshake,
+  Megaphone,
+  Smile,
+  QrCode,
+  UserPlus,
+} from "lucide-react";
+
+interface ProgramCardConfig {
+  title: string;
+  href: string;
+  ctaLabel: string;
+  bgClass: string;
+  borderClass: string;
+  metricBorderClass: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  metrics: { value: string; label: string }[];
+}
+
+const PROGRAM_CARDS: ProgramCardConfig[] = [
+  {
+    title: "Loyalty",
+    href: "/loyalty",
+    ctaLabel: "View More",
+    bgClass: "bg-[#FFF7ED]",
+    borderClass: "border-[#FDE8D3]",
+    metricBorderClass: "border-[#FDE8D3]",
+    Icon: HeartHandshake,
+    metrics: [
+      { value: "0", label: "No. of Redemptions" },
+      { value: "0%", label: "Redemption Rate" },
+      { value: "₹0", label: "Est. Revenue Gain" },
+    ],
+  },
+  {
+    title: "Campaign",
+    href: "/campaigns",
+    ctaLabel: "View More",
+    bgClass: "bg-[#F1F7FF]",
+    borderClass: "border-[#DCE8FA]",
+    metricBorderClass: "border-[#E2EEFD]",
+    Icon: Megaphone,
+    metrics: [
+      { value: "0", label: "Total Sent" },
+      { value: "0", label: "Customer's Visited" },
+      { value: "0", label: "Approx. Revenue Gain" },
+    ],
+  },
+  {
+    title: "Feedback",
+    href: "/feedback",
+    ctaLabel: "View More",
+    bgClass: "bg-[#EDFCF3]",
+    borderClass: "border-[#D3F3DF]",
+    metricBorderClass: "border-[#D8F5E3]",
+    Icon: Smile,
+    metrics: [
+      { value: "0", label: "Total Feedbacks" },
+      { value: "0", label: "Average Rating" },
+      { value: "0%", label: "Negative Feedback" },
+    ],
+  },
+  {
+    title: "Auto-campaign",
+    href: "/auto-campaigns",
+    ctaLabel: "View More",
+    bgClass: "bg-[#F3F6FF]",
+    borderClass: "border-[#E1E7FF]",
+    metricBorderClass: "border-[#E6ECFF]",
+    Icon: Megaphone,
+    metrics: [
+      { value: "0 / 5", label: "Currently Active" },
+      { value: "0", label: "Customers visited" },
+      { value: "0", label: "Approx. Revenue Gain" },
+    ],
+  },
+  {
+    title: "QR Codes",
+    href: "/qr-code",
+    ctaLabel: "Create your first QR",
+    bgClass: "bg-[#ECFEFC]",
+    borderClass: "border-[#CCFBF1]",
+    metricBorderClass: "border-[#D5FAF4]",
+    Icon: QrCode,
+    metrics: [
+      { value: "0", label: "Active QR codes" },
+      { value: "0", label: "Customers captured" },
+      { value: "0", label: "Approx. Revenue" },
+    ],
+  },
+  {
+    title: "Referral",
+    href: "/referrals",
+    ctaLabel: "View More",
+    bgClass: "bg-[#FFF1F3]",
+    borderClass: "border-[#FFE0E6]",
+    metricBorderClass: "border-[#FFE5EA]",
+    Icon: UserPlus,
+    metrics: [
+      { value: "0", label: "Potential Customers" },
+      { value: "0", label: "New Customers" },
+      { value: "0", label: "Approx. Revenue" },
+    ],
+  },
+];
+
+export function ProgramPerformanceGrid() {
+  return (
+    <section className="space-y-4 pt-1">
+      <div className="flex items-center gap-2">
+        <Presentation className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
+        <h2 className="text-[15px] font-semibold text-slate-900">
+          See how your programs are performing
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {PROGRAM_CARDS.map((card) => {
+          const Icon = card.Icon;
+          return (
+            <div
+              key={card.title}
+              className={`rounded-2xl border ${card.borderClass} ${card.bgClass} p-5`}
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Icon className="h-4 w-4 text-slate-800" strokeWidth={1.8} />
+                  <h3 className="text-[14px] font-semibold text-slate-900">
+                    {card.title}
+                  </h3>
+                </div>
+                <Link
+                  href={card.href}
+                  className="text-[12.5px] font-medium text-slate-800 underline underline-offset-4 hover:text-slate-950"
+                >
+                  {card.ctaLabel}
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                {card.metrics.map((metric) => (
+                  <div
+                    key={metric.label}
+                    className={`rounded-xl border ${card.metricBorderClass} bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]`}
+                  >
+                    <div className="text-[21px] leading-tight font-bold text-slate-900">
+                      {metric.value}
+                    </div>
+                    <div className="mt-1.5 text-[11.5px] leading-snug text-[#475569]">
+                      {metric.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
