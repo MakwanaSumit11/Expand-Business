@@ -1,0 +1,403 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. AUTH & MERCHANT SETUP
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  emailVerified Boolean   @default(false)
+  merchantId    String?
+  merchant      Merchant? @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Merchant {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  logoUrl         String?
+  bannerUrl       String?
+  primaryColor    String   @default("#0D9488")
+  currency        String   @default("INR")
+  timezone        String   @default("Asia/Kolkata")
+  googleReviewUrl String?
+  posApiKey       String   @unique @default(cuid())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users                 User[]
+  businessHours         BusinessHours[]
+  customers             Customer[]
+  orders                Order[]
+  loyaltyPrograms       LoyaltyProgram[]
+  loyaltyTransactions   LoyaltyTransaction[]
+  membershipPlans       MembershipPlan[]
+  campaigns             Campaign[]
+  autoCampaigns         AutoCampaign[]
+  feedbacks             Feedback[]
+  qrCodes               QrCode[]
+  referrals             Referral[]
+  whatsappConversations WhatsappConversation[]
+  creditWallets         CreditWallet[]
+  smartInsights         SmartInsight[]
+}
+
+model BusinessHours {
+  id         String   @id @default(cuid())
+  merchantId String
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  dayOfWeek  Int // 0 (Sun) to 6 (Sat)
+  openTime   String // "10:00"
+  closeTime  String // "23:30" (or "02:00" next day)
+  isClosed   Boolean  @default(false)
+
+  @@unique([merchantId, dayOfWeek])
+}
+
+// ==========================================
+// 2. CUSTOMERS & ORDERS
+// ==========================================
+
+enum LifecycleStage {
+  NEW
+  ACTIVE
+  AT_RISK
+  LAPSED
+}
+
+model Customer {
+  id              String         @id @default(cuid())
+  merchantId      String
+  merchant        Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  phone           String
+  isPhoneValid    Boolean        @default(true)
+  name            String?
+  email           String?
+  birthday        DateTime?
+  anniversary     DateTime?
+  tags            String[]
+  pointsBalance   Int            @default(0)
+  cashbackBalance Float          @default(0)
+  visitCount      Int            @default(0)
+  totalSpent      Float          @default(0)
+  lifecycleStage  LifecycleStage @default(NEW)
+  lastVisitAt     DateTime?
+  referralCode    String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  orders                Order[]
+  loyaltyTransactions   LoyaltyTransaction[]
+  memberships           CustomerMembership[]
+  feedbacks             Feedback[]
+  messageLogs           MessageLog[]
+  whatsappConversations WhatsappConversation[]
+  referralsMade         Referral[]             @relation("Referrer")
+  referredBy            Referral?              @relation("Referee")
+
+  @@unique([merchantId, phone])
+  @@index([merchantId, lifecycleStage])
+  @@index([merchantId, lastVisitAt])
+}
+
+model Order {
+  id                  String    @id @default(cuid())
+  merchantId          String
+  merchant            Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId          String?
+  customer            Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  externalPosId       String?
+  amount              Float
+  source              String    @default("MANUAL") // MANUAL | CSV | POS_WEBHOOK | QR
+  attributedCampaignId String?
+  orderedAt           DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+
+  @@unique([merchantId, externalPosId])
+  @@index([merchantId, orderedAt])
+}
+
+// ==========================================
+// 3. LOYALTY & MEMBERSHIP
+// ==========================================
+
+enum LoyaltyType {
+  CASHBACK
+  AMOUNT_SPENT
+  VISIT_MADE
+}
+
+enum CashbackMode {
+  BASIC
+  LIFETIME_SPENT
+}
+
+model LoyaltyProgram {
+  id             String        @id @default(cuid())
+  merchantId     String
+  merchant       Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  type           LoyaltyType
+  cashbackMode   CashbackMode?
+  isActive       Boolean       @default(true)
+  // JSON config: e.g., { percent: 10 } or { spendUnit: 1, pointsPerUnit: 1 } or { pointsPerVisit: 1 }
+  rulesConfig    Json
+  rewardsCatalog Json          @default("[]")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+enum LoyaltyTxType {
+  EARN
+  REDEEM
+  CASHBACK_CREDIT
+  CASHBACK_REDEEM
+  EXPIRE
+  ADJUST
+}
+
+model LoyaltyTransaction {
+  id             String        @id @default(cuid())
+  merchantId     String
+  merchant       Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId        String?
+  txType         LoyaltyTxType
+  pointsDelta    Int           @default(0)
+  cashbackDelta  Float         @default(0)
+  revenueImpact  Float         @default(0)
+  note           String?
+  createdAt      DateTime      @default(now())
+
+  @@index([merchantId, createdAt])
+}
+
+model MembershipPlan {
+  id           String   @id @default(cuid())
+  merchantId   String
+  merchant     Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  name         String
+  price        Float
+  durationDays Int
+  perksSummary String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  subscriptions CustomerMembership[]
+}
+
+model CustomerMembership {
+  id         String         @id @default(cuid())
+  planId     String
+  plan       MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  startsAt   DateTime       @default(now())
+  expiresAt  DateTime
+  status     String         @default("ACTIVE") // ACTIVE | EXPIRED | CANCELLED
+}
+
+// ==========================================
+// 4. CAMPAIGNS, AUTO CAMPAIGNS & WHATSAPP CHAT
+// ==========================================
+
+enum MessageChannel {
+  SMS
+  EMAIL
+  WHATSAPP_UTILITY
+  WHATSAPP_MARKETING
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  COMPLETED
+  FAILED
+}
+
+model Campaign {
+  id                   String         @id @default(cuid())
+  merchantId           String
+  merchant             Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  name                 String
+  channel              MessageChannel
+  segmentFilter        Json
+  templateBody         String
+  status               CampaignStatus @default(DRAFT)
+  scheduledAt          DateTime?
+  sentCount            Int            @default(0)
+  visitedCount         Int            @default(0)
+  approxRevenueGain    Float          @default(0)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  messageLogs MessageLog[]
+}
+
+enum AutoCampaignTrigger {
+  WELCOME
+  BIRTHDAY
+  ANNIVERSARY
+  WIN_BACK
+  POST_VISIT
+}
+
+model AutoCampaign {
+  id                String              @id @default(cuid())
+  merchantId        String
+  merchant          Merchant            @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  trigger           AutoCampaignTrigger
+  channel           MessageChannel      @default(WHATSAPP_MARKETING)
+  isActive          Boolean             @default(false)
+  delayHours        Int                 @default(0)
+  inactivityDays    Int? // used for WIN_BACK
+  templateBody      String
+  visitedCount      Int                 @default(0)
+  approxRevenueGain Float               @default(0)
+  updatedAt         DateTime            @updatedAt
+
+  messageLogs MessageLog[]
+
+  @@unique([merchantId, trigger])
+}
+
+model MessageLog {
+  id             String         @id @default(cuid())
+  merchantId     String
+  customerId     String
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  campaignId     String?
+  campaign       Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  autoCampaignId String?
+  autoCampaign   AutoCampaign?  @relation(fields: [autoCampaignId], references: [id], onDelete: SetNull)
+  channel        MessageChannel
+  status         String         @default("QUEUED") // QUEUED | SENT | DELIVERED | READ | FAILED
+  providerMsgId  String?
+  errorMessage   String?
+  sentAt         DateTime?
+  createdAt      DateTime       @default(now())
+}
+
+model WhatsappConversation {
+  id            String   @id @default(cuid())
+  merchantId    String
+  merchant      Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId    String
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime @default(now())
+  unreadCount   Int      @default(0)
+
+  messages WhatsappMessage[]
+
+  @@unique([merchantId, customerId])
+}
+
+model WhatsappMessage {
+  id             String               @id @default(cuid())
+  conversationId String
+  conversation   WhatsappConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction      String // INBOUND | OUTBOUND
+  body           String
+  providerMsgId  String?
+  createdAt      DateTime             @default(now())
+}
+
+// ==========================================
+// 5. FEEDBACK, QR CODES & REFERRALS
+// ==========================================
+
+model Feedback {
+  id         String    @id @default(cuid())
+  merchantId String
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  rating     Int // 1 to 5
+  comment    String?
+  routedTo   String    @default("INTERNAL") // GOOGLE_REVIEW | INTERNAL
+  isResolved Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+}
+
+model QrCode {
+  id          String   @id @default(cuid())
+  merchantId  String
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  label       String
+  purpose     String   @default("LOYALTY_CHECKIN") // LOYALTY_CHECKIN | FEEDBACK | REFERRAL
+  shortCode   String   @unique
+  scanCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model Referral {
+  id              String    @id @default(cuid())
+  merchantId      String
+  merchant        Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  referrerId      String
+  referrer        Customer  @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  refereeId       String?   @unique
+  referee         Customer? @relation("Referee", fields: [refereeId], references: [id], onDelete: SetNull)
+  code            String
+  status          String    @default("PENDING") // PENDING | COMPLETED
+  rewardPoints    Int       @default(0)
+  createdAt       DateTime  @default(now())
+
+  @@unique([merchantId, code])
+}
+
+// ==========================================
+// 6. CREDITS WALLET & SMART INSIGHTS
+// ==========================================
+
+model CreditWallet {
+  id                 String         @id @default(cuid())
+  merchantId         String
+  merchant           Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  channel            MessageChannel
+  balance            Int            @default(100)
+  autoRefillEnabled  Boolean        @default(false)
+  autoRefillMin      Int            @default(25)
+  autoRefillAmount   Int            @default(500)
+  updatedAt          DateTime       @updatedAt
+
+  transactions CreditTransaction[]
+
+  @@unique([merchantId, channel])
+}
+
+model CreditTransaction {
+  id        String       @id @default(cuid())
+  walletId  String
+  wallet    CreditWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  delta     Int
+  reason    String // TRIAL_GRANT | CAMPAIGN_SEND | AUTO_REFILL | MANUAL_REFILL | REFUND
+  createdAt DateTime     @default(now())
+}
+
+model SmartInsight {
+  id          String   @id @default(cuid())
+  merchantId  String
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  category    String // CAPTURE_RATE | RETENTION | LOYALTY | CAMPAIGN
+  severity    String   @default("INFO") // INFO | WARNING | OPPORTUNITY
+  title       String
+  description String
+  ctaLabel    String?
+  ctaRoute    String?
+  isDismissed Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
