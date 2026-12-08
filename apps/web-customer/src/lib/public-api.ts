@@ -6,7 +6,7 @@ import {
   type PublicRedeemInput,
   type PublicStoreSummaryDto,
   type PublicWalletDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:4000";

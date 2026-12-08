@@ -1,12 +1,12 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: reelo_postgres
+    container_name: business_expand_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: reelo
-      POSTGRES_PASSWORD: reelo_dev_password
-      POSTGRES_DB: reelo_db
+      POSTGRES_USER: business_expand
+      POSTGRES_PASSWORD: business_expand_dev_password
+      POSTGRES_DB: business_expand_db
     ports:
       - "5432:5432"
     volumes:
@@ -14,7 +14,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: reelo_redis
+    container_name: business_expand_redis
     restart: unless-stopped
     ports:
       - "6379:6379"

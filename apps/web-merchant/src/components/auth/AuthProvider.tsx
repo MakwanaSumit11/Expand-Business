@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AuthUserDto, MerchantDto } from "@reelo/shared";
+import type { AuthUserDto, MerchantDto } from "@business-expand/shared";
 import {
   apiClient,
   clearAuthToken,

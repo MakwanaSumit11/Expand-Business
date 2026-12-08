@@ -1,5 +1,5 @@
 {
-  "name": "reelo-clone",
+  "name": "business-expand",
   "private": true,
   "workspaces": [
     "apps/*",

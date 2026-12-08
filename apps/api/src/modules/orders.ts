@@ -1,5 +1,5 @@
-import { prisma } from "@reelo/db";
-import { RecordOrderSchema } from "@reelo/shared";
+import { prisma } from "@business-expand/db";
+import { RecordOrderSchema } from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../lib/auth.js";
 import { recordOrderForMerchant } from "../services/order.service.js";

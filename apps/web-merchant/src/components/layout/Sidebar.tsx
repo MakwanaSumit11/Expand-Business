@@ -16,7 +16,7 @@ import {
   MessageCircle,
   UserRoundPlus,
 } from "lucide-react";
-import { SIDEBAR_MODULES } from "@reelo/shared";
+import { SIDEBAR_MODULES } from "@business-expand/shared";
 import { BrandLogo } from "./BrandLogo";
 
 const ICONS = {

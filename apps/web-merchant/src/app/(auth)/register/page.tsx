@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Lock, Mail, Store, User } from "lucide-react";
-import { RegisterSchema } from "@reelo/shared";
+import { RegisterSchema } from "@business-expand/shared";
 import { apiClient } from "@/lib/api-client";
 import { BrandLogo } from "@/components/layout/BrandLogo";
 

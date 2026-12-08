@@ -15,7 +15,7 @@ declare module "fastify" {
 }
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET ?? "reelo-dev-jwt-secret-change-in-production";
+  return process.env.JWT_SECRET ?? "business-expand-dev-jwt-secret-change-in-production";
 }
 
 export function signAuthToken(payload: AuthContext): string {

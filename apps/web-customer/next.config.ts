@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@reelo/shared"],
+  transpilePackages: ["@business-expand/shared"],
 };
 
 export default nextConfig;

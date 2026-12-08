@@ -1,4 +1,4 @@
-# Reelo Clone — Loyalty, CRM & Marketing Automation Platform
+# Business Expand — Loyalty, CRM & Marketing Automation Platform
 
 Monorepo built with **Next.js (App Router)**, **Fastify**, **PostgreSQL (Prisma)**, and **Redis (BullMQ)** using `npm` workspaces.
 
@@ -6,7 +6,7 @@ Monorepo built with **Next.js (App Router)**, **Fastify**, **PostgreSQL (Prisma)
 
 | Partner | Ownership | Workspaces |
 | :--- | :--- | :--- |
-| **Partner 1 (Frontend Lead)** | Merchant Dashboard (all 12 Reelo sidebar modules + Settings) & Mobile Customer QR Microsite | `apps/web-merchant`, `apps/web-customer` |
+| **Partner 1 (Frontend Lead)** | Merchant Dashboard (all 12 Business Expand sidebar modules + Settings) & Mobile Customer QR Microsite | `apps/web-merchant`, `apps/web-customer` |
 | **Partner 2 (Backend & Data Lead)** | PostgreSQL schema, Fastify REST API, BullMQ Workers, WhatsApp/POS Webhooks | `packages/db`, `apps/api`, `apps/worker` |
 | **Shared Contract** | Zod schemas, API DTOs, Enums, Business-Day Helpers | `packages/shared` |
 

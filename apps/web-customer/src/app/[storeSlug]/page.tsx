@@ -16,7 +16,7 @@ import {
   PublicCheckinSchema,
   type LoyaltyProgramDto,
   type PublicStoreSummaryDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { publicApi } from "@/lib/public-api";
 
 function getOfferSummary(

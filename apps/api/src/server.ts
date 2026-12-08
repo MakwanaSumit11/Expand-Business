@@ -25,7 +25,7 @@ export async function buildApp(opts?: { logger?: boolean }) {
 
   app.get("/health", async () => ({
     status: "ok",
-    service: "reelo-api",
+    service: "business-expand-api",
     timestamp: new Date().toISOString(),
   }));
 

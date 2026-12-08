@@ -26,7 +26,7 @@ import {
   UpdateMerchantSchema,
   UpdateProfileSchema,
   type BusinessHoursItemDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { apiClient } from "@/lib/api-client";
 

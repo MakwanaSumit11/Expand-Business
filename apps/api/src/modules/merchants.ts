@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
-import { prisma } from "@reelo/db";
+import { prisma } from "@business-expand/db";
 import {
   UpdateBusinessHoursSchema,
   UpdateMerchantSchema,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../lib/auth.js";
 import { NotFoundError } from "../lib/errors.js";

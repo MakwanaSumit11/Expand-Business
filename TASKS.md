@@ -1,6 +1,6 @@
-# Reelo Clone — Master Work List (Horizontal Split)
+# Business Expand — Master Work List (Horizontal Split)
 
-This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credits**, and the **Customer QR Microsite** into concrete tasks so both partners can pick items directly and avoid merge conflicts.
+This checklist breaks down all **12 Business Expand sidebar modules**, **Settings & Credits**, and the **Customer QR Microsite** into concrete tasks so both partners can pick items directly and avoid merge conflicts.
 
 - **Partner 1 (Frontend Lead)** works inside `apps/web-merchant` and `apps/web-customer`.
 - **Partner 2 (Backend & Data Lead)** works inside `packages/db`, `apps/api`, and `apps/worker`.

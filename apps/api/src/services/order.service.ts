@@ -6,8 +6,8 @@ import {
   type Customer,
   type LoyaltyTransaction,
   type Order,
-} from "@reelo/db";
-import { normalizePhone, type RecordOrderInput } from "@reelo/shared";
+} from "@business-expand/db";
+import { normalizePhone, type RecordOrderInput } from "@business-expand/shared";
 
 export interface CustomerWithHistory extends Customer {
   orders: Order[];

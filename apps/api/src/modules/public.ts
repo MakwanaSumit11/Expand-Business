@@ -3,12 +3,12 @@ import {
   generateReferralCode,
   prisma,
   redeemLoyaltyInTx,
-} from "@reelo/db";
+} from "@business-expand/db";
 import {
   normalizePhone,
   PublicCheckinSchema,
   PublicRedeemSchema,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { BadRequestError, NotFoundError } from "../lib/errors.js";
 

@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
-import { ensureTrialWallets, prisma } from "@reelo/db";
+import { ensureTrialWallets, prisma } from "@business-expand/db";
 import {
   LoginSchema,
   RegisterSchema,
   slugify,
   UpdateProfileSchema,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import bcrypt from "bcryptjs";
 import type { FastifyInstance } from "fastify";
 import { requireAuth, signAuthToken } from "../lib/auth.js";

@@ -23,7 +23,7 @@ import type {
   UpdateMerchantInput,
   UpdateProfileInput,
   UpsertLoyaltyProgramInput,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 
 const STORAGE_KEY = "eb_demo_state_v1";
 

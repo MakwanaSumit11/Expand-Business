@@ -1,5 +1,5 @@
 {
-  "name": "@reelo/web-merchant",
+  "name": "@business-expand/web-merchant",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@reelo/shared": "*",
+    "@business-expand/shared": "*",
     "@types/qrcode": "^1.5.6",
     "lucide-react": "^0.474.0",
     "next": "^15.1.6",

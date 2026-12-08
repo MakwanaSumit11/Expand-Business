@@ -7,7 +7,7 @@ import {
   type CustomerDetailDto,
   type CustomerSummaryDto,
   type LoyaltyProgramDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { apiClient } from "@/lib/api-client";
 
 interface RedeemRewardModalProps {

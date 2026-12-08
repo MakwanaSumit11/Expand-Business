@@ -18,7 +18,7 @@ import type {
   CustomerDetailDto,
   LifecycleStageDto,
   PaginatedCustomersDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RedeemRewardModal } from "@/components/loyalty/RedeemRewardModal";
 import { apiClient } from "@/lib/api-client";

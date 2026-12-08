@@ -1,4 +1,4 @@
-import { InsufficientCreditsError, LoyaltyRedemptionError, Prisma } from "@reelo/db";
+import { InsufficientCreditsError, LoyaltyRedemptionError, Prisma } from "@business-expand/db";
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 

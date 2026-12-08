@@ -15,7 +15,7 @@ import {
   CreateQrCodeSchema,
   type QrCodeDto,
   type QrPurposeDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { API_BASE_URL, apiClient } from "@/lib/api-client";
 

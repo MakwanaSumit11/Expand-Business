@@ -1,5 +1,5 @@
 import { LoyaltyProgram, LoyaltyTxType, Prisma } from "@prisma/client";
-import type { RewardCatalogItemDto } from "@reelo/shared";
+import type { RewardCatalogItemDto } from "@business-expand/shared";
 
 export interface CalculatedLoyaltyEarn {
   txType: LoyaltyTxType;

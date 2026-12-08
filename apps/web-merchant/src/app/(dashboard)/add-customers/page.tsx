@@ -24,7 +24,7 @@ import {
   RecordOrderSchema,
   type CsvCustomerRowInput,
   type CsvImportResultDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RedeemRewardModal } from "@/components/loyalty/RedeemRewardModal";
 import { API_BASE_URL, apiClient } from "@/lib/api-client";

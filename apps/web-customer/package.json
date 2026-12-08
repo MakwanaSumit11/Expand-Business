@@ -1,5 +1,5 @@
 {
-  "name": "@reelo/web-customer",
+  "name": "@business-expand/web-customer",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@reelo/shared": "*",
+    "@business-expand/shared": "*",
     "lucide-react": "^0.474.0",
     "next": "^15.1.6",
     "react": "^19.0.0",

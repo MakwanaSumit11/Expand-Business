@@ -1,9 +1,9 @@
-import { prisma, redeemLoyaltyInTx } from "@reelo/db";
+import { prisma, redeemLoyaltyInTx } from "@business-expand/db";
 import {
   normalizePhone,
   RedeemLoyaltySchema,
   UpsertLoyaltyProgramSchema,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../lib/auth.js";
 import { BadRequestError, NotFoundError } from "../lib/errors.js";

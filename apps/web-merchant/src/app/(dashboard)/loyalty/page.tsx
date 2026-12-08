@@ -19,7 +19,7 @@ import {
   type CashbackTierDto,
   type LoyaltyRewardTierDto,
   type LoyaltyTypeDto,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { apiClient } from "@/lib/api-client";
 

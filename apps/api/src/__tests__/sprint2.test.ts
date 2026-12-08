@@ -1,4 +1,4 @@
-import { calculateLoyaltyEarn, type LoyaltyProgram } from "@reelo/db";
+import { calculateLoyaltyEarn, type LoyaltyProgram } from "@business-expand/db";
 import { describe, expect, it, vi } from "vitest";
 import { signAuthToken } from "../lib/auth.js";
 
@@ -44,8 +44,8 @@ mockPrisma.$transaction.mockImplementation(async (arg: unknown) => {
   return arg;
 });
 
-vi.mock("@reelo/db", async () => {
-  const actual = await vi.importActual<typeof import("@reelo/db")>("@reelo/db");
+vi.mock("@business-expand/db", async () => {
+  const actual = await vi.importActual<typeof import("@business-expand/db")>("@business-expand/db");
   return {
     ...actual,
     prisma: mockPrisma,

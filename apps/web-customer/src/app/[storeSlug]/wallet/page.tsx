@@ -11,7 +11,7 @@ import {
   Sparkles,
   Store,
 } from "lucide-react";
-import type { PublicWalletDto } from "@reelo/shared";
+import type { PublicWalletDto } from "@business-expand/shared";
 import { publicApi } from "@/lib/public-api";
 
 function WalletContent({ storeSlug }: { storeSlug: string }) {

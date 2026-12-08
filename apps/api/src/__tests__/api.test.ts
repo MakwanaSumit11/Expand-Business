@@ -1,5 +1,5 @@
-import { computeLifecycleStage } from "@reelo/db";
-import { normalizePhone, slugify } from "@reelo/shared";
+import { computeLifecycleStage } from "@business-expand/db";
+import { normalizePhone, slugify } from "@business-expand/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../server.js";
 
@@ -47,7 +47,7 @@ describe("Sprint 1 API Routes & Auth Guards", () => {
   it("returns 200 on /health", async () => {
     const res = await app.inject({ method: "GET", url: "/health" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ status: "ok", service: "reelo-api" });
+    expect(res.json()).toMatchObject({ status: "ok", service: "business-expand-api" });
   });
 
   it("enforces JWT authentication on Sprint 1 protected routes", async () => {

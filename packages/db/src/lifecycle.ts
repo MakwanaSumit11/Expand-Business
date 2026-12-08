@@ -26,7 +26,7 @@ export function computeLifecycleStage(
  * Generates a short readable referral code from a customer name/phone + random suffix.
  */
 export function generateReferralCode(seed?: string | null): string {
-  const clean = (seed ?? "REELO")
+  const clean = (seed ?? "BEXP")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 4)

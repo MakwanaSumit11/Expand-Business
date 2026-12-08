@@ -1,4 +1,4 @@
-import { SIDEBAR_MODULES } from "@reelo/shared";
+import { SIDEBAR_MODULES } from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { registerAuthRoutes } from "./auth.js";
 import { registerCustomerRoutes } from "./customers.js";

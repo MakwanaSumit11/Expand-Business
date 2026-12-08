@@ -22,7 +22,7 @@ import type {
   UpdateMerchantInput,
   UpdateProfileInput,
   UpsertLoyaltyProgramInput,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import { demoStore } from "./demo-store";
 
 export const API_BASE_URL =

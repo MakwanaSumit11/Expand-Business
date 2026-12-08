@@ -1,4 +1,4 @@
-import { generateReferralCode, Prisma, prisma } from "@reelo/db";
+import { generateReferralCode, Prisma, prisma } from "@business-expand/db";
 import {
   CreateCustomerSchema,
   CsvCustomerRowSchema,
@@ -6,7 +6,7 @@ import {
   ImportCustomersCsvSchema,
   normalizePhone,
   type CsvCustomerRowInput,
-} from "@reelo/shared";
+} from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth.js";
