@@ -105,8 +105,13 @@ export type LifecycleStageDto = z.infer<typeof LifecycleStageSchema>;
 export const CustomerFilterSchema = z.object({
   search: z.string().trim().optional(),
   lifecycleStage: LifecycleStageSchema.optional(),
+  tag: z.string().trim().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  sortBy: z
+    .enum(["createdAt", "lastVisitAt", "totalSpent", "visitCount", "pointsBalance"])
+    .default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type CustomerFilterInput = z.infer<typeof CustomerFilterSchema>;
 
@@ -115,7 +120,11 @@ export const CsvCustomerRowSchema = z.object({
   name: z.string().trim().max(120).optional(),
   email: z.string().trim().email("Invalid email").optional().or(z.literal("")),
   birthday: z.string().trim().optional(),
+  anniversary: z.string().trim().optional(),
   tags: z.array(z.string().trim()).optional(),
+  amount: z.coerce.number().nonnegative().optional(),
+  totalSpent: z.coerce.number().nonnegative().optional(),
+  visitCount: z.coerce.number().int().nonnegative().optional(),
 });
 export type CsvCustomerRowInput = z.infer<typeof CsvCustomerRowSchema>;
 

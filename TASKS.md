@@ -14,10 +14,10 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 - [x] **SH-01**: Add Zod schemas & response types for Auth (`login`, `register`), Merchant (`BusinessHours`), Customer (`filter`, `CSV row`), and Order (`create`).
 
 ### Partner 2 — Backend (`packages/db`, `apps/api`)
-- [ ] **BE-01 (`auth`)**: Implement `/api/v1/auth/register`, `/login`, `/me`, and `/resend-verification` (JWT + bcrypt + auto-create `Merchant` + 4 `CreditWallet` rows with 100 trial credits each).
-- [ ] **BE-02 (`merchants`)**: Implement `GET/PUT /api/v1/merchants/me` (name, logo, banner, `googleReviewUrl`, timezone) and `PUT /api/v1/merchants/business-hours` (7-day open/close times).
-- [ ] **BE-03 (`add-customers`)**: Implement `POST /api/v1/customers` (single add + phone validation/normalization), `POST /api/v1/orders` (manual bill entry updating `visitCount`, `totalSpent`, `lastVisitAt`), and `POST /api/v1/customers/import-csv`.
-- [ ] **BE-04 (`customer-insights`)**: Implement `GET /api/v1/customers` (search, lifecycle filter, pagination) and `GET /api/v1/customers/:id` (profile + order & loyalty history).
+- [x] **BE-01 (`auth`)**: Implement `/api/v1/auth/register`, `/login`, `/me`, and `/resend-verification` (JWT + bcrypt + auto-create `Merchant` + 4 `CreditWallet` rows with 100 trial credits each).
+- [x] **BE-02 (`merchants`)**: Implement `GET/PUT /api/v1/merchants/me` (name, logo, banner, `googleReviewUrl`, timezone) and `PUT /api/v1/merchants/business-hours` (7-day open/close times).
+- [x] **BE-03 (`add-customers`)**: Implement `POST /api/v1/customers` (single add + phone validation/normalization), `POST /api/v1/orders` (manual bill entry updating `visitCount`, `totalSpent`, `lastVisitAt`), and `POST /api/v1/customers/import-csv`.
+- [x] **BE-04 (`customer-insights`)**: Implement `GET /api/v1/customers` (search, lifecycle filter, pagination) and `GET /api/v1/customers/:id` (profile + order & loyalty history).
 
 ### Partner 1 — Frontend (`apps/web-merchant`)
 - [x] **FE-01 (`auth`)**: Build `/login`, `/register`, auth guard middleware, and wire the top amber "Verify your email address... Resend" banner.
