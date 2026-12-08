@@ -30,7 +30,7 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 ## Sprint 2: Loyalty Engine, QR Codes & Public Customer Microsite
 
 ### Shared (`packages/shared`)
-- [ ] **SH-02**: Add Zod schemas for all 3 Loyalty types (`CASHBACK`, `AMOUNT_SPENT`, `VISIT_MADE`), reward redemption, and public QR microsite payloads.
+- [x] **SH-02**: Add Zod schemas for all 3 Loyalty types (`CASHBACK`, `AMOUNT_SPENT`, `VISIT_MADE`), reward redemption, and public QR microsite payloads.
 
 ### Partner 2 — Backend (`apps/api`)
 - [ ] **BE-05 (`loyalty`)**: Implement `GET/POST/PUT /api/v1/loyalty` to configure Cashback (`Basic` / `Lifetime Spent`), `Amount Spent` (`₹X = Y pts` + reward tiers), or `Visit Made` (`1 visit = X pts`).
@@ -39,10 +39,10 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 - [ ] **BE-08 (`public`)**: Implement unauthenticated endpoints `/api/v1/public/:storeSlug/checkin`, `/wallet?phone=...`, and `/redeem` for the mobile QR microsite.
 
 ### Partner 1 — Frontend (`apps/web-merchant` & `apps/web-customer`)
-- [ ] **FE-05 (`loyalty`)**: Build **Activate Loyalty** 3-column selector (`Cashback` with `Basic`/`Lifetime Spent` toggle, `Amount Spent`, `Visit Made`) + real-time branded mobile card preview.
-- [ ] **FE-06 (`loyalty-redeem`)**: Add quick "Redeem Reward" modal/flow for cashiers inside Customer profile or Add Customers.
-- [ ] **FE-07 (`qr-code`)**: Build **QR Code** page — create custom QR (Loyalty Check-in / Feedback / Referral), live QR SVG/PNG download, and scan count table.
-- [ ] **FE-08 (`web-customer`)**: Build mobile pages in `apps/web-customer`: `/[storeSlug]` (phone check-in), `/[storeSlug]/wallet` (live branded loyalty card + reward list).
+- [x] **FE-05 (`loyalty`)**: Build **Activate Loyalty** 3-column selector (`Cashback` with `Basic`/`Lifetime Spent` toggle, `Amount Spent`, `Visit Made`) + real-time branded mobile card preview.
+- [x] **FE-06 (`loyalty-redeem`)**: Add quick "Redeem Reward" modal/flow for cashiers inside Customer profile or Add Customers.
+- [x] **FE-07 (`qr-code`)**: Build **QR Code** page — create custom QR (Loyalty Check-in / Feedback / Referral), live QR SVG/PNG download, and scan count table.
+- [x] **FE-08 (`web-customer`)**: Build mobile pages in `apps/web-customer`: `/[storeSlug]` (phone check-in), `/[storeSlug]/wallet` (live branded loyalty card + reward list).
 
 ---
 

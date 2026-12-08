@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Loyalty & Rewards",
+  title: "Expand Business — Loyalty & Rewards",
   description: "Customer loyalty wallet, check-in, feedback and referrals",
 };
 

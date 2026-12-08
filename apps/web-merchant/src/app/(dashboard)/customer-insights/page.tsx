@@ -20,6 +20,7 @@ import type {
   PaginatedCustomersDto,
 } from "@reelo/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { RedeemRewardModal } from "@/components/loyalty/RedeemRewardModal";
 import { apiClient } from "@/lib/api-client";
 
 type FilterStage = LifecycleStageDto | "ALL";
@@ -88,6 +89,7 @@ export default function CustomerInsightsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CustomerDetailDto | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [redeemOpen, setRedeemOpen] = useState(false);
 
   const loadCustomers = useCallback(async () => {
     setLoading(true);
@@ -491,13 +493,19 @@ export default function CustomerInsightsPage() {
                             </div>
                             <span
                               className={`font-semibold ${
-                                tx.pointsDelta >= 0
+                                tx.pointsDelta >= 0 && tx.cashbackDelta >= 0
                                   ? "text-emerald-700"
                                   : "text-rose-600"
                               }`}
                             >
-                              {tx.pointsDelta >= 0 ? "+" : ""}
-                              {tx.pointsDelta} pts
+                              {tx.cashbackDelta !== 0
+                                ? `${tx.cashbackDelta >= 0 ? "+" : "-"}${formatMoney(
+                                    Math.abs(tx.cashbackDelta),
+                                    currency
+                                  )}`
+                                : `${tx.pointsDelta >= 0 ? "+" : ""}${
+                                    tx.pointsDelta
+                                  } pts`}
                             </span>
                           </div>
                         ))}
@@ -508,17 +516,37 @@ export default function CustomerInsightsPage() {
               )}
             </div>
 
-            <div className="border-t border-slate-200 bg-slate-50 px-6 py-3.5">
+            <div className="flex gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
+              <button
+                type="button"
+                disabled={!detail}
+                onClick={() => setRedeemOpen(true)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-teal-600 bg-white px-4 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
+              >
+                <Gift className="h-3.5 w-3.5" />
+                Redeem Reward
+              </button>
               <Link
                 href="/add-customers"
-                className="flex w-full items-center justify-center rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+                className="flex flex-1 items-center justify-center rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
               >
-                Record New Bill for Customer
+                Record New Bill
               </Link>
             </div>
           </div>
         </div>
       )}
+
+      <RedeemRewardModal
+        open={redeemOpen}
+        onClose={() => setRedeemOpen(false)}
+        initialCustomer={detail}
+        currency={currency}
+        onRedeemed={(updated) => {
+          setDetail(updated);
+          void loadCustomers();
+        }}
+      />
     </div>
   );
 }

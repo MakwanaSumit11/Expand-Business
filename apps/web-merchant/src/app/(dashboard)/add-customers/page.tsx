@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Gift,
   KeyRound,
   Receipt,
   Upload,
@@ -25,6 +26,7 @@ import {
   type CsvImportResultDto,
 } from "@reelo/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { RedeemRewardModal } from "@/components/loyalty/RedeemRewardModal";
 import { API_BASE_URL, apiClient } from "@/lib/api-client";
 
 type TabKey = "manual" | "csv" | "pos";
@@ -149,6 +151,7 @@ export default function AddCustomersPage() {
   // POS webhook state
   const [showKey, setShowKey] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [redeemOpen, setRedeemOpen] = useState(false);
 
   const posApiKey = merchant?.posApiKey ?? "eb_pos_key_pending";
   const webhookUrl = `${API_BASE_URL}/api/v1/webhooks/pos`;
@@ -328,12 +331,22 @@ export default function AddCustomersPage() {
           </p>
         </div>
 
-        <Link
-          href="/customer-insights"
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          View Customer Directory →
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setRedeemOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3.5 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+          >
+            <Gift className="h-3.5 w-3.5" />
+            Redeem Reward
+          </button>
+          <Link
+            href="/customer-insights"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            View Customer Directory →
+          </Link>
+        </div>
       </div>
 
       {/* Mode Tabs */}
@@ -793,6 +806,12 @@ export default function AddCustomersPage() {
           </div>
         </div>
       )}
+
+      <RedeemRewardModal
+        open={redeemOpen}
+        onClose={() => setRedeemOpen(false)}
+        currency={merchant?.currency ?? "INR"}
+      />
     </div>
   );
 }

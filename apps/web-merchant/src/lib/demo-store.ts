@@ -3,19 +3,26 @@ import type {
   AuthUserDto,
   BusinessHoursItemDto,
   CreateCustomerInput,
+  CreateQrCodeInput,
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
   ImportCustomersCsvInput,
   LoginInput,
+  LoyaltyProgramDto,
+  LoyaltyTransactionDto,
   MerchantDto,
   OrderDto,
   PaginatedCustomersDto,
+  QrCodeDto,
   RecordOrderInput,
+  RedeemLoyaltyInput,
+  RedeemLoyaltyResultDto,
   RegisterInput,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
+  UpsertLoyaltyProgramInput,
 } from "@reelo/shared";
 
 const STORAGE_KEY = "eb_demo_state_v1";
@@ -24,6 +31,8 @@ interface DemoState {
   user: AuthUserDto;
   merchant: MerchantDto;
   customers: CustomerDetailDto[];
+  loyaltyProgram: LoyaltyProgramDto;
+  qrCodes: QrCodeDto[];
 }
 
 function defaultBusinessHours(): BusinessHoursItemDto[] {
@@ -35,6 +44,69 @@ function defaultBusinessHours(): BusinessHoursItemDto[] {
     { dayOfWeek: 4, openTime: "10:00", closeTime: "23:00", isClosed: false },
     { dayOfWeek: 5, openTime: "10:00", closeTime: "23:30", isClosed: false },
     { dayOfWeek: 6, openTime: "10:00", closeTime: "23:30", isClosed: false },
+  ];
+}
+
+function defaultLoyaltyProgram(merchantId: string): LoyaltyProgramDto {
+  return {
+    id: "loy_demo_01",
+    merchantId,
+    type: "AMOUNT_SPENT",
+    cashbackMode: null,
+    isActive: true,
+    rulesConfig: {
+      spendUnit: 100,
+      pointsPerUnit: 10,
+      percent: 10,
+      pointsPerVisit: 25,
+      tiers: [
+        { minLifetimeSpend: 0, percent: 5 },
+        { minLifetimeSpend: 5000, percent: 8 },
+        { minLifetimeSpend: 15000, percent: 12 },
+      ],
+    },
+    rewardsCatalog: [
+      {
+        id: "rew_1",
+        title: "Free Espresso or Iced Tea",
+        pointsCost: 150,
+        description: "Redeemable on any beverage up to ₹220",
+      },
+      {
+        id: "rew_2",
+        title: "₹250 Off Total Bill",
+        pointsCost: 300,
+        description: "Minimum order value ₹700",
+      },
+      {
+        id: "rew_3",
+        title: "Signature Pastry Combo",
+        pointsCost: 500,
+        description: "Two artisan pastries + 2 coffees",
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function defaultQrCodes(): QrCodeDto[] {
+  return [
+    {
+      id: "qr_demo_01",
+      label: "Main Billing Counter",
+      purpose: "LOYALTY_CHECKIN",
+      shortCode: "brew-ctr-1",
+      scanCount: 42,
+      createdAt: daysAgoIso(14),
+    },
+    {
+      id: "qr_demo_02",
+      label: "Table Tent Card",
+      purpose: "FEEDBACK",
+      shortCode: "brew-fb-2",
+      scanCount: 19,
+      createdAt: daysAgoIso(6),
+    },
   ];
 }
 
@@ -220,6 +292,8 @@ function createInitialState(): DemoState {
         loyaltyTransactions: [],
       },
     ],
+    loyaltyProgram: defaultLoyaltyProgram(merchantId),
+    qrCodes: defaultQrCodes(),
   };
 }
 
@@ -232,7 +306,17 @@ function loadState(): DemoState {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
-    return JSON.parse(raw) as DemoState;
+    const parsed = JSON.parse(raw) as Partial<DemoState>;
+    const fallback = createInitialState();
+    return {
+      user: parsed.user ?? fallback.user,
+      merchant: parsed.merchant ?? fallback.merchant,
+      customers: parsed.customers ?? fallback.customers,
+      loyaltyProgram:
+        parsed.loyaltyProgram ??
+        defaultLoyaltyProgram(parsed.merchant?.id ?? fallback.merchant.id),
+      qrCodes: parsed.qrCodes ?? defaultQrCodes(),
+    };
   } catch {
     return createInitialState();
   }
@@ -476,18 +560,63 @@ export const demoStore = {
     customer.lastVisitAt = now;
     customer.lifecycleStage = customer.visitCount > 1 ? "ACTIVE" : "NEW";
 
-    const earnedPoints = Math.floor(input.amount / 10);
-    if (earnedPoints > 0) {
-      customer.pointsBalance += earnedPoints;
-      customer.loyaltyTransactions.unshift({
-        id: `ltx_${Date.now()}`,
-        txType: "EARN",
-        pointsDelta: earnedPoints,
-        cashbackDelta: 0,
-        revenueImpact: input.amount,
-        note: `Bill entry (${order.source})`,
-        createdAt: now,
-      });
+    const prog = state.loyaltyProgram;
+    if (prog?.isActive && input.amount > 0) {
+      if (prog.type === "CASHBACK") {
+        let pct = prog.rulesConfig.percent ?? 10;
+        if (prog.cashbackMode === "LIFETIME_SPENT" && prog.rulesConfig.tiers?.length) {
+          const sorted = [...prog.rulesConfig.tiers].sort(
+            (a, b) => b.minLifetimeSpend - a.minLifetimeSpend
+          );
+          const matched = sorted.find((t) => customer.totalSpent >= t.minLifetimeSpend);
+          if (matched) pct = matched.percent;
+        }
+        const cashbackEarned = Number(((input.amount * pct) / 100).toFixed(2));
+        if (cashbackEarned > 0) {
+          customer.cashbackBalance = Number(
+            (customer.cashbackBalance + cashbackEarned).toFixed(2)
+          );
+          customer.loyaltyTransactions.unshift({
+            id: `ltx_${Date.now()}`,
+            txType: "CASHBACK_CREDIT",
+            pointsDelta: 0,
+            cashbackDelta: cashbackEarned,
+            revenueImpact: input.amount,
+            note: `${pct}% cashback on bill (${order.source})`,
+            createdAt: now,
+          });
+        }
+      } else if (prog.type === "VISIT_MADE") {
+        const pts = prog.rulesConfig.pointsPerVisit ?? 10;
+        if (pts > 0) {
+          customer.pointsBalance += pts;
+          customer.loyaltyTransactions.unshift({
+            id: `ltx_${Date.now()}`,
+            txType: "EARN",
+            pointsDelta: pts,
+            cashbackDelta: 0,
+            revenueImpact: input.amount,
+            note: `Visit reward (${order.source})`,
+            createdAt: now,
+          });
+        }
+      } else {
+        const unit = prog.rulesConfig.spendUnit ?? 100;
+        const perUnit = prog.rulesConfig.pointsPerUnit ?? 10;
+        const earnedPoints = Math.floor(input.amount / unit) * perUnit;
+        if (earnedPoints > 0) {
+          customer.pointsBalance += earnedPoints;
+          customer.loyaltyTransactions.unshift({
+            id: `ltx_${Date.now()}`,
+            txType: "EARN",
+            pointsDelta: earnedPoints,
+            cashbackDelta: 0,
+            revenueImpact: input.amount,
+            note: `Bill entry (${order.source})`,
+            createdAt: now,
+          });
+        }
+      }
     }
 
     saveState(state);
@@ -546,5 +675,119 @@ export const demoStore = {
 
     saveState(state);
     return { importedCount, updatedCount, skippedCount, errors };
+  },
+
+  getLoyalty(): LoyaltyProgramDto {
+    return loadState().loyaltyProgram;
+  },
+
+  saveLoyalty(input: UpsertLoyaltyProgramInput): LoyaltyProgramDto {
+    const state = loadState();
+    state.loyaltyProgram = {
+      id: state.loyaltyProgram?.id || "loy_demo_01",
+      merchantId: state.merchant.id,
+      type: input.type,
+      cashbackMode: input.cashbackMode ?? null,
+      isActive: input.isActive,
+      rulesConfig: input.rulesConfig,
+      rewardsCatalog: input.rewardsCatalog,
+      updatedAt: new Date().toISOString(),
+    };
+    saveState(state);
+    return state.loyaltyProgram;
+  },
+
+  redeemLoyalty(input: RedeemLoyaltyInput): RedeemLoyaltyResultDto {
+    const state = loadState();
+    const customer = state.customers.find((c) => c.id === input.customerId);
+    if (!customer) {
+      throw new Error("Customer not found");
+    }
+
+    let pointsDelta = 0;
+    let cashbackDelta = 0;
+    let note = input.note || "Reward redeemed";
+    let txType: LoyaltyTransactionDto["txType"] = "REDEEM";
+
+    if (input.rewardId) {
+      const reward = state.loyaltyProgram.rewardsCatalog.find(
+        (r) => r.id === input.rewardId
+      );
+      if (!reward) {
+        throw new Error("Selected reward does not exist");
+      }
+      if (customer.pointsBalance < reward.pointsCost) {
+        throw new Error(
+          `Insufficient points: needs ${reward.pointsCost} pts, customer has ${customer.pointsBalance} pts`
+        );
+      }
+      pointsDelta = -reward.pointsCost;
+      note = `Redeemed: ${reward.title}`;
+    } else if (input.pointsToRedeem) {
+      if (customer.pointsBalance < input.pointsToRedeem) {
+        throw new Error(
+          `Insufficient points: needs ${input.pointsToRedeem} pts, customer has ${customer.pointsBalance} pts`
+        );
+      }
+      pointsDelta = -input.pointsToRedeem;
+      note = input.note || `Redeemed ${input.pointsToRedeem} pts`;
+    } else if (input.cashbackToRedeem) {
+      if (customer.cashbackBalance < input.cashbackToRedeem) {
+        throw new Error(
+          `Insufficient cashback: customer has ${customer.cashbackBalance}`
+        );
+      }
+      cashbackDelta = -input.cashbackToRedeem;
+      txType = "CASHBACK_REDEEM";
+      note = input.note || `Cashback redeemed (${input.cashbackToRedeem})`;
+    }
+
+    customer.pointsBalance += pointsDelta;
+    customer.cashbackBalance = Math.max(
+      0,
+      Number((customer.cashbackBalance + cashbackDelta).toFixed(2))
+    );
+
+    const transaction: LoyaltyTransactionDto = {
+      id: `ltx_${Date.now()}`,
+      txType,
+      pointsDelta,
+      cashbackDelta,
+      revenueImpact: 0,
+      note,
+      createdAt: new Date().toISOString(),
+    };
+    customer.loyaltyTransactions.unshift(transaction);
+    saveState(state);
+    return { customer, transaction };
+  },
+
+  listQrCodes(): QrCodeDto[] {
+    return loadState().qrCodes;
+  },
+
+  createQrCode(input: CreateQrCodeInput): QrCodeDto {
+    const state = loadState();
+    const shortCode = `${state.merchant.slug.slice(0, 6)}-${Math.random()
+      .toString(36)
+      .slice(2, 6)}`;
+    const qr: QrCodeDto = {
+      id: `qr_${Date.now()}`,
+      label: input.label,
+      purpose: input.purpose,
+      shortCode,
+      scanCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    state.qrCodes.unshift(qr);
+    saveState(state);
+    return qr;
+  },
+
+  deleteQrCode(id: string): { deleted: boolean } {
+    const state = loadState();
+    state.qrCodes = state.qrCodes.filter((q) => q.id !== id);
+    saveState(state);
+    return { deleted: true };
   },
 };

@@ -3,19 +3,25 @@ import type {
   AuthUserDto,
   BusinessHoursItemDto,
   CreateCustomerInput,
+  CreateQrCodeInput,
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
   ImportCustomersCsvInput,
   LoginInput,
+  LoyaltyProgramDto,
   MerchantDto,
   OrderDto,
   PaginatedCustomersDto,
+  QrCodeDto,
   RecordOrderInput,
+  RedeemLoyaltyInput,
+  RedeemLoyaltyResultDto,
   RegisterInput,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
+  UpsertLoyaltyProgramInput,
 } from "@reelo/shared";
 import { demoStore } from "./demo-store";
 
@@ -215,6 +221,54 @@ export const apiClient = {
       "/api/v1/customers/import-csv",
       { method: "POST", body: JSON.stringify(input) },
       () => demoStore.importCsv(input)
+    );
+  },
+
+  async getLoyaltyProgram() {
+    return requestWithFallback<LoyaltyProgramDto>(
+      "/api/v1/loyalty",
+      { method: "GET" },
+      () => demoStore.getLoyalty()
+    );
+  },
+
+  async saveLoyaltyProgram(input: UpsertLoyaltyProgramInput) {
+    return requestWithFallback<LoyaltyProgramDto>(
+      "/api/v1/loyalty",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.saveLoyalty(input)
+    );
+  },
+
+  async redeemLoyalty(input: RedeemLoyaltyInput) {
+    return requestWithFallback<RedeemLoyaltyResultDto>(
+      "/api/v1/loyalty/redeem",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.redeemLoyalty(input)
+    );
+  },
+
+  async listQrCodes() {
+    return requestWithFallback<QrCodeDto[]>(
+      "/api/v1/qr-codes",
+      { method: "GET" },
+      () => demoStore.listQrCodes()
+    );
+  },
+
+  async createQrCode(input: CreateQrCodeInput) {
+    return requestWithFallback<QrCodeDto>(
+      "/api/v1/qr-codes",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.createQrCode(input)
+    );
+  },
+
+  async deleteQrCode(id: string) {
+    return requestWithFallback<{ deleted: boolean }>(
+      `/api/v1/qr-codes/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+      () => demoStore.deleteQrCode(id)
     );
   },
 };

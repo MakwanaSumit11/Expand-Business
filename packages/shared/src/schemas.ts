@@ -188,3 +188,137 @@ export interface CsvImportResultDto {
   skippedCount: number;
   errors: Array<{ rowIndex: number; phone?: string; message: string }>;
 }
+
+// ==========================================
+// LOYALTY, REWARDS, QR & PUBLIC MICROSITE (SH-02)
+// ==========================================
+
+export const CashbackModeSchema = z.enum(["BASIC", "LIFETIME_SPENT"]);
+export type CashbackModeDto = z.infer<typeof CashbackModeSchema>;
+
+export const LoyaltyRewardTierSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().trim().min(2, "Reward title is required").max(100),
+  pointsCost: z.coerce.number().int().min(1, "Points cost must be at least 1"),
+  description: z.string().trim().max(240).optional(),
+});
+export type LoyaltyRewardTierDto = z.infer<typeof LoyaltyRewardTierSchema>;
+
+export const CashbackTierSchema = z.object({
+  minLifetimeSpend: z.coerce.number().nonnegative(),
+  percent: z.coerce.number().min(0.5).max(50),
+});
+export type CashbackTierDto = z.infer<typeof CashbackTierSchema>;
+
+export const LoyaltyRulesConfigSchema = z.object({
+  percent: z.coerce.number().min(0.5).max(50).optional(),
+  tiers: z.array(CashbackTierSchema).optional(),
+  spendUnit: z.coerce.number().positive().optional(),
+  pointsPerUnit: z.coerce.number().int().positive().optional(),
+  pointsPerVisit: z.coerce.number().int().positive().optional(),
+  minRedeemCashback: z.coerce.number().nonnegative().optional(),
+});
+export type LoyaltyRulesConfigDto = z.infer<typeof LoyaltyRulesConfigSchema>;
+
+export const UpsertLoyaltyProgramSchema = z.object({
+  type: z.enum(["CASHBACK", "AMOUNT_SPENT", "VISIT_MADE"]),
+  cashbackMode: CashbackModeSchema.optional().nullable(),
+  isActive: z.boolean().default(true),
+  rulesConfig: LoyaltyRulesConfigSchema,
+  rewardsCatalog: z.array(LoyaltyRewardTierSchema).default([]),
+});
+export type UpsertLoyaltyProgramInput = z.infer<typeof UpsertLoyaltyProgramSchema>;
+
+export interface LoyaltyProgramDto {
+  id: string;
+  merchantId: string;
+  type: "CASHBACK" | "AMOUNT_SPENT" | "VISIT_MADE";
+  cashbackMode: CashbackModeDto | null;
+  isActive: boolean;
+  rulesConfig: LoyaltyRulesConfigDto;
+  rewardsCatalog: LoyaltyRewardTierDto[];
+  updatedAt: string;
+}
+
+export const RedeemLoyaltySchema = z
+  .object({
+    customerId: z.string().min(1, "Customer is required"),
+    rewardId: z.string().min(1).optional(),
+    pointsToRedeem: z.coerce.number().int().positive().optional(),
+    cashbackToRedeem: z.coerce.number().positive().optional(),
+    note: z.string().trim().max(240).optional(),
+  })
+  .refine(
+    (v) => Boolean(v.rewardId || v.pointsToRedeem || v.cashbackToRedeem),
+    { message: "Select a reward or enter points/cashback to redeem" }
+  );
+export type RedeemLoyaltyInput = z.infer<typeof RedeemLoyaltySchema>;
+
+export interface RedeemLoyaltyResultDto {
+  customer: CustomerDetailDto;
+  transaction: LoyaltyTransactionDto;
+}
+
+export const QrPurposeSchema = z.enum(["LOYALTY_CHECKIN", "FEEDBACK", "REFERRAL"]);
+export type QrPurposeDto = z.infer<typeof QrPurposeSchema>;
+
+export const CreateQrCodeSchema = z.object({
+  label: z.string().trim().min(2, "QR label is required").max(80),
+  purpose: QrPurposeSchema.default("LOYALTY_CHECKIN"),
+});
+export type CreateQrCodeInput = z.infer<typeof CreateQrCodeSchema>;
+
+export interface QrCodeDto {
+  id: string;
+  label: string;
+  purpose: QrPurposeDto;
+  shortCode: string;
+  scanCount: number;
+  targetUrl?: string;
+  createdAt: string;
+}
+
+export const PublicCheckinSchema = z.object({
+  phone: z.string().trim().min(8, "Enter a valid mobile number").max(20),
+  name: z.string().trim().max(120).optional(),
+});
+export type PublicCheckinInput = z.infer<typeof PublicCheckinSchema>;
+
+export const PublicRedeemSchema = z
+  .object({
+    phone: z.string().trim().min(8).max(20),
+    rewardId: z.string().min(1).optional(),
+    cashbackAmount: z.coerce.number().positive().optional(),
+  })
+  .refine((v) => Boolean(v.rewardId || v.cashbackAmount), {
+    message: "Select a reward or cashback amount to redeem",
+  });
+export type PublicRedeemInput = z.infer<typeof PublicRedeemSchema>;
+
+export interface PublicStoreSummaryDto {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  bannerUrl: string | null;
+  primaryColor: string;
+  currency: string;
+  googleReviewUrl: string | null;
+}
+
+export interface PublicWalletDto {
+  store: PublicStoreSummaryDto;
+  customer: {
+    id: string;
+    phone: string;
+    name: string | null;
+    pointsBalance: number;
+    cashbackBalance: number;
+    visitCount: number;
+    totalSpent: number;
+    lifecycleStage: LifecycleStageDto;
+  };
+  loyaltyProgram: LoyaltyProgramDto | null;
+  transactions: LoyaltyTransactionDto[];
+}
+
