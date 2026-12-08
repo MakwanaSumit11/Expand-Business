@@ -93,9 +93,10 @@ model Customer {
   visitCount      Int            @default(0)
   totalSpent      Float          @default(0)
   lifecycleStage  LifecycleStage @default(NEW)
-  lastVisitAt     DateTime?
-  referralCode    String?
-  createdAt       DateTime       @default(now())
+  lastVisitAt        DateTime?
+  referralCode       String?
+  capturedByQrCodeId String?
+  createdAt          DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
   orders                Order[]
@@ -122,7 +123,8 @@ model Order {
   amount              Float
   source              String    @default("MANUAL") // MANUAL | CSV | POS_WEBHOOK | QR
   attributedCampaignId String?
-  orderedAt           DateTime  @default(now())
+  qrCodeId             String?
+  orderedAt            DateTime  @default(now())
   createdAt           DateTime  @default(now())
 
   @@unique([merchantId, externalPosId])

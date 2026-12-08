@@ -1,4 +1,4 @@
-import { InsufficientCreditsError, Prisma } from "@reelo/db";
+import { InsufficientCreditsError, LoyaltyRedemptionError, Prisma } from "@reelo/db";
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 
@@ -73,6 +73,13 @@ export function apiErrorHandler(
       channel: error.channel,
       required: error.required,
       available: error.available,
+    });
+  }
+
+  if (error instanceof LoyaltyRedemptionError) {
+    return reply.status(400).send({
+      error: error.message,
+      code: "LOYALTY_REDEMPTION_ERROR",
     });
   }
 

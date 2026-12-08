@@ -188,3 +188,153 @@ export interface CsvImportResultDto {
   skippedCount: number;
   errors: Array<{ rowIndex: number; phone?: string; message: string }>;
 }
+
+// ==========================================
+// LOYALTY, QR CODES & PUBLIC MICROSITE (SH-02)
+// ==========================================
+
+export const CashbackModeSchema = z.enum(["BASIC", "LIFETIME_SPENT"]);
+export type CashbackModeDto = z.infer<typeof CashbackModeSchema>;
+
+export const QrPurposeSchema = z.enum(["LOYALTY_CHECKIN", "FEEDBACK", "REFERRAL"]);
+export type QrPurposeDto = z.infer<typeof QrPurposeSchema>;
+
+export const RewardCatalogItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(120),
+  description: z.string().max(300).optional(),
+  pointsCost: z.number().int().positive().optional(),
+  cashbackCost: z.number().positive().optional(),
+  rewardType: z
+    .enum(["FREE_ITEM", "PERCENT_DISCOUNT", "FLAT_DISCOUNT"])
+    .default("FLAT_DISCOUNT"),
+  value: z.number().nonnegative().optional(),
+  minOrderAmount: z.number().nonnegative().optional(),
+  isActive: z.boolean().default(true),
+});
+export type RewardCatalogItemDto = z.infer<typeof RewardCatalogItemSchema>;
+
+export const CashbackTierSchema = z.object({
+  minLifetimeSpent: z.number().nonnegative(),
+  percent: z.number().min(0.1).max(100),
+});
+
+export const CashbackRulesSchema = z.object({
+  percent: z.number().min(0.1).max(100).optional(),
+  tiers: z.array(CashbackTierSchema).min(1).optional(),
+  minOrderAmount: z.number().nonnegative().default(0).optional(),
+});
+
+export const AmountSpentRulesSchema = z.object({
+  spendUnit: z.number().positive(),
+  pointsPerUnit: z.number().int().positive(),
+  minOrderAmount: z.number().nonnegative().default(0).optional(),
+});
+
+export const VisitMadeRulesSchema = z.object({
+  pointsPerVisit: z.number().int().positive(),
+  minOrderAmount: z.number().nonnegative().default(0).optional(),
+});
+
+export const UpsertLoyaltyProgramSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("CASHBACK"),
+    cashbackMode: CashbackModeSchema.default("BASIC"),
+    isActive: z.boolean().default(true),
+    rulesConfig: CashbackRulesSchema,
+    rewardsCatalog: z.array(RewardCatalogItemSchema).default([]),
+  }),
+  z.object({
+    type: z.literal("AMOUNT_SPENT"),
+    cashbackMode: CashbackModeSchema.nullable().optional(),
+    isActive: z.boolean().default(true),
+    rulesConfig: AmountSpentRulesSchema,
+    rewardsCatalog: z.array(RewardCatalogItemSchema).default([]),
+  }),
+  z.object({
+    type: z.literal("VISIT_MADE"),
+    cashbackMode: CashbackModeSchema.nullable().optional(),
+    isActive: z.boolean().default(true),
+    rulesConfig: VisitMadeRulesSchema,
+    rewardsCatalog: z.array(RewardCatalogItemSchema).default([]),
+  }),
+]);
+export type UpsertLoyaltyProgramDto = z.infer<typeof UpsertLoyaltyProgramSchema>;
+
+export const RedeemLoyaltySchema = z.object({
+  customerId: z.string().min(1).optional(),
+  phone: z.string().min(8).max(20).optional(),
+  rewardId: z.string().optional(),
+  pointsToRedeem: z.number().int().positive().optional(),
+  cashbackToRedeem: z.number().positive().optional(),
+  orderAmount: z.number().nonnegative().optional(),
+  note: z.string().max(300).optional(),
+});
+export type RedeemLoyaltyDto = z.infer<typeof RedeemLoyaltySchema>;
+
+export const CreateQrCodeSchema = z.object({
+  label: z.string().min(1).max(120),
+  purpose: QrPurposeSchema.default("LOYALTY_CHECKIN"),
+});
+export type CreateQrCodeDto = z.infer<typeof CreateQrCodeSchema>;
+
+export const PublicCheckinSchema = z.object({
+  phone: z.string().min(8).max(20),
+  name: z.string().min(1).max(120).optional(),
+  email: z.string().email().optional(),
+  qrShortCode: z.string().optional(),
+});
+export type PublicCheckinDto = z.infer<typeof PublicCheckinSchema>;
+
+export const PublicRedeemSchema = z.object({
+  phone: z.string().min(8).max(20),
+  rewardId: z.string().min(1).optional(),
+  pointsToRedeem: z.number().int().positive().optional(),
+  cashbackToRedeem: z.number().positive().optional(),
+  note: z.string().max(300).optional(),
+});
+export type PublicRedeemDto = z.infer<typeof PublicRedeemSchema>;
+
+export interface LoyaltyProgramDto {
+  id: string;
+  merchantId: string;
+  type: "CASHBACK" | "AMOUNT_SPENT" | "VISIT_MADE";
+  cashbackMode: CashbackModeDto | null;
+  isActive: boolean;
+  rulesConfig: Record<string, unknown>;
+  rewardsCatalog: RewardCatalogItemDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QrCodeDto {
+  id: string;
+  merchantId: string;
+  label: string;
+  purpose: QrPurposeDto;
+  shortCode: string;
+  scanCount: number;
+  shortUrl: string;
+  targetUrl: string;
+  createdAt: string;
+}
+
+export interface PublicMerchantDto {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  bannerUrl: string | null;
+  primaryColor: string;
+  currency: string;
+  googleReviewUrl: string | null;
+  loyaltyProgram: LoyaltyProgramDto | null;
+}
+
+export interface PublicWalletDto {
+  customer: CustomerSummaryDto & {
+    referralCode: string | null;
+    loyaltyTransactions: LoyaltyTransactionDto[];
+  };
+  merchant: PublicMerchantDto;
+}
