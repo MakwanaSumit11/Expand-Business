@@ -33,10 +33,10 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 - [x] **SH-02**: Add Zod schemas for all 3 Loyalty types (`CASHBACK`, `AMOUNT_SPENT`, `VISIT_MADE`), reward redemption, and public QR microsite payloads.
 
 ### Partner 2 — Backend (`apps/api`)
-- [ ] **BE-05 (`loyalty`)**: Implement `GET/POST/PUT /api/v1/loyalty` to configure Cashback (`Basic` / `Lifetime Spent`), `Amount Spent` (`₹X = Y pts` + reward tiers), or `Visit Made` (`1 visit = X pts`).
-- [ ] **BE-06 (`loyalty-ledger`)**: Auto-calculate & credit points/cashback inside `POST /api/v1/orders`, plus `POST /api/v1/loyalty/redeem` writing immutable `LoyaltyTransaction` rows.
-- [ ] **BE-07 (`qr-code`)**: Implement `GET/POST/DELETE /api/v1/qr-codes` and `GET /q/:shortCode` scan counter + redirect to `web-customer`.
-- [ ] **BE-08 (`public`)**: Implement unauthenticated endpoints `/api/v1/public/:storeSlug/checkin`, `/wallet?phone=...`, and `/redeem` for the mobile QR microsite.
+- [x] **BE-05 (`loyalty`)**: Implement `GET/POST/PUT /api/v1/loyalty` to configure Cashback (`Basic` / `Lifetime Spent`), `Amount Spent` (`₹X = Y pts` + reward tiers), or `Visit Made` (`1 visit = X pts`).
+- [x] **BE-06 (`loyalty-ledger`)**: Auto-calculate & credit points/cashback inside `POST /api/v1/orders`, plus `POST /api/v1/loyalty/redeem` writing immutable `LoyaltyTransaction` rows.
+- [x] **BE-07 (`qr-code`)**: Implement `GET/POST/DELETE /api/v1/qr-codes` and `GET /q/:shortCode` scan counter + redirect to `web-customer`.
+- [x] **BE-08 (`public`)**: Implement unauthenticated endpoints `/api/v1/public/:storeSlug/checkin`, `/wallet?phone=...`, and `/redeem` for the mobile QR microsite.
 
 ### Partner 1 — Frontend (`apps/web-merchant` & `apps/web-customer`)
 - [x] **FE-05 (`loyalty`)**: Build **Activate Loyalty** 3-column selector (`Cashback` with `Basic`/`Lifetime Spent` toggle, `Amount Spent`, `Visit Made`) + real-time branded mobile card preview.

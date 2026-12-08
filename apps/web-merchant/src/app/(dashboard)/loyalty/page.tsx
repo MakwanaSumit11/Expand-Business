@@ -91,22 +91,23 @@ export default function LoyaltyPage() {
         const res = await apiClient.getLoyaltyProgram();
         if (!active) return;
         const p = res.data;
+        if (!p) return;
         setType(p.type);
         setIsActive(p.isActive);
         setCashbackMode(p.cashbackMode ?? "BASIC");
-        if (p.rulesConfig.percent !== undefined) {
+        if (p.rulesConfig?.percent !== undefined) {
           setPercent(String(p.rulesConfig.percent));
         }
-        if (p.rulesConfig.tiers?.length) {
+        if (p.rulesConfig?.tiers?.length) {
           setTiers(p.rulesConfig.tiers);
         }
-        if (p.rulesConfig.spendUnit !== undefined) {
+        if (p.rulesConfig?.spendUnit !== undefined) {
           setSpendUnit(String(p.rulesConfig.spendUnit));
         }
-        if (p.rulesConfig.pointsPerUnit !== undefined) {
+        if (p.rulesConfig?.pointsPerUnit !== undefined) {
           setPointsPerUnit(String(p.rulesConfig.pointsPerUnit));
         }
-        if (p.rulesConfig.pointsPerVisit !== undefined) {
+        if (p.rulesConfig?.pointsPerVisit !== undefined) {
           setPointsPerVisit(String(p.rulesConfig.pointsPerVisit));
         }
         setRewards(p.rewardsCatalog ?? []);

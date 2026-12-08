@@ -225,19 +225,33 @@ export const apiClient = {
   },
 
   async getLoyaltyProgram() {
-    return requestWithFallback<LoyaltyProgramDto>(
+    const res = await requestWithFallback<
+      LoyaltyProgramDto | { program: LoyaltyProgramDto | null } | null
+    >(
       "/api/v1/loyalty",
       { method: "GET" },
       () => demoStore.getLoyalty()
     );
+    const program =
+      res.data && typeof res.data === "object" && "program" in res.data
+        ? res.data.program
+        : res.data;
+    return { data: program, isDemo: res.isDemo };
   },
 
   async saveLoyaltyProgram(input: UpsertLoyaltyProgramInput) {
-    return requestWithFallback<LoyaltyProgramDto>(
+    const res = await requestWithFallback<
+      LoyaltyProgramDto | { program: LoyaltyProgramDto }
+    >(
       "/api/v1/loyalty",
       { method: "PUT", body: JSON.stringify(input) },
       () => demoStore.saveLoyalty(input)
     );
+    const program =
+      res.data && typeof res.data === "object" && "program" in res.data
+        ? res.data.program
+        : res.data;
+    return { data: program, isDemo: res.isDemo };
   },
 
   async redeemLoyalty(input: RedeemLoyaltyInput) {
@@ -249,19 +263,26 @@ export const apiClient = {
   },
 
   async listQrCodes() {
-    return requestWithFallback<QrCodeDto[]>(
+    const res = await requestWithFallback<QrCodeDto[] | { items: QrCodeDto[] }>(
       "/api/v1/qr-codes",
       { method: "GET" },
       () => demoStore.listQrCodes()
     );
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+    return { data: items, isDemo: res.isDemo };
   },
 
   async createQrCode(input: CreateQrCodeInput) {
-    return requestWithFallback<QrCodeDto>(
+    const res = await requestWithFallback<QrCodeDto | { qrCode: QrCodeDto }>(
       "/api/v1/qr-codes",
       { method: "POST", body: JSON.stringify(input) },
       () => demoStore.createQrCode(input)
     );
+    const qrCode =
+      res.data && typeof res.data === "object" && "qrCode" in res.data
+        ? res.data.qrCode
+        : res.data;
+    return { data: qrCode, isDemo: res.isDemo };
   },
 
   async deleteQrCode(id: string) {

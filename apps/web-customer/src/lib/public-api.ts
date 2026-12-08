@@ -113,6 +113,60 @@ function demoKey(storeSlug: string, phone: string): string {
   return `${storeSlug}::${normalizePhone(phone).phone}`;
 }
 
+export class PublicApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface BackendPublicWalletPayload {
+  store?: PublicStoreSummaryDto;
+  merchant?: PublicStoreSummaryDto & { loyaltyProgram?: LoyaltyProgramDto | null };
+  customer: PublicWalletDto["customer"] & {
+    loyaltyTransactions?: LoyaltyTransactionDto[];
+  };
+  loyaltyProgram?: LoyaltyProgramDto | null;
+  transactions?: LoyaltyTransactionDto[];
+}
+
+function normalizePublicWallet(payload: BackendPublicWalletPayload): PublicWalletDto {
+  const merchantOrStore = payload.store ?? payload.merchant!;
+  const store: PublicStoreSummaryDto = {
+    id: merchantOrStore.id,
+    name: merchantOrStore.name,
+    slug: merchantOrStore.slug,
+    logoUrl: merchantOrStore.logoUrl,
+    bannerUrl: merchantOrStore.bannerUrl,
+    primaryColor: merchantOrStore.primaryColor,
+    currency: merchantOrStore.currency,
+    googleReviewUrl: merchantOrStore.googleReviewUrl,
+  };
+  const loyaltyProgram =
+    payload.loyaltyProgram !== undefined
+      ? payload.loyaltyProgram
+      : (payload.merchant?.loyaltyProgram ?? null);
+  const transactions =
+    payload.transactions ?? payload.customer.loyaltyTransactions ?? [];
+
+  return {
+    store,
+    customer: {
+      id: payload.customer.id,
+      phone: payload.customer.phone,
+      name: payload.customer.name,
+      pointsBalance: payload.customer.pointsBalance,
+      cashbackBalance: payload.customer.cashbackBalance,
+      visitCount: payload.customer.visitCount,
+      totalSpent: payload.customer.totalSpent,
+      lifecycleStage: payload.customer.lifecycleStage,
+    },
+    loyaltyProgram,
+    transactions,
+  };
+}
+
 async function fetchWithFallback<T>(
   path: string,
   init: RequestInit,
@@ -136,12 +190,12 @@ async function fetchWithFallback<T>(
       } catch {
         // Ignore
       }
-      throw new Error(msg);
+      throw new PublicApiError(msg, res.status);
     }
     const data = (await res.json()) as T;
     return { data, isDemo: false };
   } catch (err) {
-    if (err instanceof Error && !err.message.includes("fetch")) {
+    if (err instanceof PublicApiError) {
       throw err;
     }
     return { data: fallback(), isDemo: true };
@@ -150,10 +204,10 @@ async function fetchWithFallback<T>(
 
 export const publicApi = {
   async getStoreInfo(storeSlug: string) {
-    return fetchWithFallback<{
-      store: PublicStoreSummaryDto;
-      loyaltyProgram: LoyaltyProgramDto | null;
-    }>(
+    const res = await fetchWithFallback<
+      | { store: PublicStoreSummaryDto; loyaltyProgram: LoyaltyProgramDto | null }
+      | { merchant: PublicStoreSummaryDto & { loyaltyProgram: LoyaltyProgramDto | null } }
+    >(
       `/api/v1/public/${encodeURIComponent(storeSlug)}`,
       { method: "GET" },
       () => {
@@ -164,10 +218,20 @@ export const publicApi = {
         };
       }
     );
+    if ("merchant" in res.data) {
+      return {
+        data: {
+          store: res.data.merchant,
+          loyaltyProgram: res.data.merchant.loyaltyProgram ?? null,
+        },
+        isDemo: res.isDemo,
+      };
+    }
+    return { data: res.data, isDemo: res.isDemo };
   },
 
   async checkin(storeSlug: string, input: PublicCheckinInput) {
-    return fetchWithFallback<PublicWalletDto>(
+    const res = await fetchWithFallback<BackendPublicWalletPayload>(
       `/api/v1/public/${encodeURIComponent(storeSlug)}/checkin`,
       { method: "POST", body: JSON.stringify(input) },
       () => {
@@ -185,10 +249,11 @@ export const publicApi = {
         return created;
       }
     );
+    return { data: normalizePublicWallet(res.data), isDemo: res.isDemo };
   },
 
   async getWallet(storeSlug: string, phone: string) {
-    return fetchWithFallback<PublicWalletDto>(
+    const res = await fetchWithFallback<BackendPublicWalletPayload>(
       `/api/v1/public/${encodeURIComponent(storeSlug)}/wallet?phone=${encodeURIComponent(
         phone
       )}`,
@@ -203,10 +268,11 @@ export const publicApi = {
         return created;
       }
     );
+    return { data: normalizePublicWallet(res.data), isDemo: res.isDemo };
   },
 
   async redeem(storeSlug: string, input: PublicRedeemInput) {
-    return fetchWithFallback<PublicWalletDto>(
+    const res = await fetchWithFallback<BackendPublicWalletPayload>(
       `/api/v1/public/${encodeURIComponent(storeSlug)}/redeem`,
       { method: "POST", body: JSON.stringify(input) },
       () => {
@@ -234,22 +300,25 @@ export const publicApi = {
             note: `Redeemed: ${reward.title}`,
             createdAt: new Date().toISOString(),
           });
-        } else if (input.cashbackAmount) {
-          if (wallet.customer.cashbackBalance < input.cashbackAmount) {
-            throw new Error("Insufficient cashback balance");
+        } else {
+          const redeemCashback = input.cashbackAmount ?? input.cashbackToRedeem;
+          if (redeemCashback) {
+            if (wallet.customer.cashbackBalance < redeemCashback) {
+              throw new Error("Insufficient cashback balance");
+            }
+            wallet.customer.cashbackBalance = Number(
+              (wallet.customer.cashbackBalance - redeemCashback).toFixed(2)
+            );
+            wallet.transactions.unshift({
+              id: `ltx_${Date.now()}`,
+              txType: "CASHBACK_REDEEM",
+              pointsDelta: 0,
+              cashbackDelta: -redeemCashback,
+              revenueImpact: 0,
+              note: `Redeemed cashback (${wallet.store.currency} ${redeemCashback})`,
+              createdAt: new Date().toISOString(),
+            });
           }
-          wallet.customer.cashbackBalance = Number(
-            (wallet.customer.cashbackBalance - input.cashbackAmount).toFixed(2)
-          );
-          wallet.transactions.unshift({
-            id: `ltx_${Date.now()}`,
-            txType: "CASHBACK_REDEEM",
-            pointsDelta: 0,
-            cashbackDelta: -input.cashbackAmount,
-            revenueImpact: 0,
-            note: `Redeemed cashback (${wallet.store.currency} ${input.cashbackAmount})`,
-            createdAt: new Date().toISOString(),
-          });
         }
 
         map[key] = wallet;
@@ -257,5 +326,6 @@ export const publicApi = {
         return wallet;
       }
     );
+    return { data: normalizePublicWallet(res.data), isDemo: res.isDemo };
   },
 };

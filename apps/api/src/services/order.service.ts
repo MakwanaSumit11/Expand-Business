@@ -1,4 +1,5 @@
 import {
+  calculateLoyaltyEarn,
   computeLifecycleStage,
   generateReferralCode,
   prisma,
@@ -17,12 +18,18 @@ export interface RecordOrderResult {
   order: Order;
   customer: CustomerWithHistory;
   idempotentDuplicate: boolean;
+  loyaltyEarned: {
+    pointsDelta: number;
+    cashbackDelta: number;
+    txType: string;
+  } | null;
 }
 
 /**
- * Sprint 1 order ingestion pipeline for manual bill entry and CSV order import.
+ * Order ingestion pipeline (Sprint 1 + Sprint 2 Loyalty Ledger):
  * Handles idempotency via (merchantId, externalPosId), phone normalization,
- * customer upsert, visitCount/totalSpent/lastVisitAt updates, and lifecycle progression.
+ * customer upsert, visitCount/totalSpent/lastVisitAt updates, lifecycle progression,
+ * and automatic LoyaltyTransaction earning (BE-06).
  */
 export async function recordOrderForMerchant(
   merchantId: string,
@@ -54,6 +61,7 @@ export async function recordOrderForMerchant(
         order: existingOrder,
         customer: existingOrder.customer,
         idempotentDuplicate: true,
+        loyaltyEarned: null,
       };
     }
   }
@@ -62,6 +70,8 @@ export async function recordOrderForMerchant(
     let customer = await tx.customer.findUnique({
       where: { merchantId_phone: { merchantId, phone } },
     });
+
+    const lifetimeBefore = customer?.totalSpent ?? 0;
 
     if (!customer) {
       customer = await tx.customer.create({
@@ -76,6 +86,7 @@ export async function recordOrderForMerchant(
           lastVisitAt: orderedAt,
           lifecycleStage: "NEW",
           referralCode: generateReferralCode(input.customerName ?? phone),
+          capturedByQrCodeId: input.qrCodeId ?? null,
         },
       });
     } else {
@@ -110,9 +121,53 @@ export async function recordOrderForMerchant(
         externalPosId: input.externalPosId ?? null,
         amount: input.amount,
         source: input.source,
+        qrCodeId: input.qrCodeId ?? null,
         orderedAt,
       },
     });
+
+    // Calculate & credit loyalty points/cashback (BE-06)
+    const activeProgram = await tx.loyaltyProgram.findFirst({
+      where: { merchantId, isActive: true },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    let loyaltyEarned: RecordOrderResult["loyaltyEarned"] = null;
+    if (activeProgram) {
+      const earned = calculateLoyaltyEarn(activeProgram, input.amount, lifetimeBefore);
+      if (earned) {
+        await tx.loyaltyTransaction.create({
+          data: {
+            merchantId,
+            customerId: customer.id,
+            orderId: order.id,
+            txType: earned.txType,
+            pointsDelta: earned.pointsDelta,
+            cashbackDelta: earned.cashbackDelta,
+            revenueImpact: input.amount,
+            note: earned.note,
+          },
+        });
+
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: {
+            ...(earned.pointsDelta > 0
+              ? { pointsBalance: { increment: earned.pointsDelta } }
+              : {}),
+            ...(earned.cashbackDelta > 0
+              ? { cashbackBalance: { increment: earned.cashbackDelta } }
+              : {}),
+          },
+        });
+
+        loyaltyEarned = {
+          pointsDelta: earned.pointsDelta,
+          cashbackDelta: earned.cashbackDelta,
+          txType: earned.txType,
+        };
+      }
+    }
 
     const fullCustomer = await tx.customer.findUniqueOrThrow({
       where: { id: customer.id },
@@ -126,6 +181,7 @@ export async function recordOrderForMerchant(
       order,
       customer: fullCustomer,
       idempotentDuplicate: false,
+      loyaltyEarned,
     };
   });
 }

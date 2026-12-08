@@ -35,6 +35,11 @@ function WalletContent({ storeSlug }: { storeSlug: string }) {
     try {
       const res = await publicApi.getWallet(storeSlug, phone);
       setWallet(res.data);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not load wallet.",
+      });
     } finally {
       setLoading(false);
     }
@@ -112,11 +117,33 @@ function WalletContent({ storeSlug }: { storeSlug: string }) {
     );
   }
 
-  if (loading || !wallet) {
+  if (loading) {
     return (
       <main className="space-y-4 p-5">
         <div className="h-44 animate-pulse rounded-3xl bg-slate-200" />
         <div className="h-40 animate-pulse rounded-3xl bg-slate-200" />
+      </main>
+    );
+  }
+
+  if (!wallet) {
+    return (
+      <main className="p-6">
+        <div className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
+          <Store className="mx-auto h-8 w-8 text-rose-500" />
+          <h1 className="mt-3 text-lg font-bold text-slate-900">
+            Wallet Unavailable
+          </h1>
+          <p className="mt-1 text-xs text-slate-500">
+            {feedback?.text || "We could not load your loyalty wallet."}
+          </p>
+          <Link
+            href={`/${encodeURIComponent(storeSlug)}`}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white"
+          >
+            Back to Check-in
+          </Link>
+        </div>
       </main>
     );
   }

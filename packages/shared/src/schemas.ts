@@ -198,16 +198,32 @@ export type CashbackModeDto = z.infer<typeof CashbackModeSchema>;
 
 export const LoyaltyRewardTierSchema = z.object({
   id: z.string().min(1),
-  title: z.string().trim().min(2, "Reward title is required").max(100),
+  title: z.string().trim().min(1, "Reward title is required").max(120),
   pointsCost: z.coerce.number().int().min(1, "Points cost must be at least 1"),
-  description: z.string().trim().max(240).optional(),
+  cashbackCost: z.coerce.number().positive().optional(),
+  description: z.string().trim().max(300).optional(),
+  rewardType: z
+    .enum(["FREE_ITEM", "PERCENT_DISCOUNT", "FLAT_DISCOUNT"])
+    .optional(),
+  value: z.coerce.number().nonnegative().optional(),
+  minOrderAmount: z.coerce.number().nonnegative().optional(),
+  isActive: z.boolean().optional(),
 });
 export type LoyaltyRewardTierDto = z.infer<typeof LoyaltyRewardTierSchema>;
 
-export const CashbackTierSchema = z.object({
-  minLifetimeSpend: z.coerce.number().nonnegative(),
-  percent: z.coerce.number().min(0.5).max(50),
-});
+export const RewardCatalogItemSchema = LoyaltyRewardTierSchema;
+export type RewardCatalogItemDto = LoyaltyRewardTierDto;
+
+export const CashbackTierSchema = z
+  .object({
+    minLifetimeSpend: z.coerce.number().nonnegative().optional(),
+    minLifetimeSpent: z.coerce.number().nonnegative().optional(),
+    percent: z.coerce.number().min(0.5).max(50),
+  })
+  .transform((tier) => ({
+    minLifetimeSpend: tier.minLifetimeSpend ?? tier.minLifetimeSpent ?? 0,
+    percent: tier.percent,
+  }));
 export type CashbackTierDto = z.infer<typeof CashbackTierSchema>;
 
 export const LoyaltyRulesConfigSchema = z.object({
@@ -217,17 +233,59 @@ export const LoyaltyRulesConfigSchema = z.object({
   pointsPerUnit: z.coerce.number().int().positive().optional(),
   pointsPerVisit: z.coerce.number().int().positive().optional(),
   minRedeemCashback: z.coerce.number().nonnegative().optional(),
+  minOrderAmount: z.coerce.number().nonnegative().optional(),
 });
 export type LoyaltyRulesConfigDto = z.infer<typeof LoyaltyRulesConfigSchema>;
 
-export const UpsertLoyaltyProgramSchema = z.object({
-  type: z.enum(["CASHBACK", "AMOUNT_SPENT", "VISIT_MADE"]),
-  cashbackMode: CashbackModeSchema.optional().nullable(),
-  isActive: z.boolean().default(true),
-  rulesConfig: LoyaltyRulesConfigSchema,
-  rewardsCatalog: z.array(LoyaltyRewardTierSchema).default([]),
-});
+export const UpsertLoyaltyProgramSchema = z
+  .object({
+    type: z.enum(["CASHBACK", "AMOUNT_SPENT", "VISIT_MADE"]),
+    cashbackMode: CashbackModeSchema.optional().nullable(),
+    isActive: z.boolean().default(true),
+    rulesConfig: LoyaltyRulesConfigSchema,
+    rewardsCatalog: z.array(LoyaltyRewardTierSchema).default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (val.type === "CASHBACK") {
+      const mode = val.cashbackMode ?? "BASIC";
+      if (mode === "BASIC" && !val.rulesConfig.percent) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Cashback percentage is required",
+          path: ["rulesConfig", "percent"],
+        });
+      }
+      if (
+        mode === "LIFETIME_SPENT" &&
+        (!val.rulesConfig.tiers || val.rulesConfig.tiers.length === 0) &&
+        !val.rulesConfig.percent
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "At least one cashback tier is required",
+          path: ["rulesConfig", "tiers"],
+        });
+      }
+    } else if (val.type === "AMOUNT_SPENT") {
+      if (!val.rulesConfig.spendUnit || !val.rulesConfig.pointsPerUnit) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Spend unit and points per unit are required",
+          path: ["rulesConfig"],
+        });
+      }
+    } else if (val.type === "VISIT_MADE") {
+      if (!val.rulesConfig.pointsPerVisit) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Points per visit is required",
+          path: ["rulesConfig", "pointsPerVisit"],
+        });
+      }
+    }
+  });
 export type UpsertLoyaltyProgramInput = z.infer<typeof UpsertLoyaltyProgramSchema>;
+export type UpsertLoyaltyProgramDto = UpsertLoyaltyProgramInput;
 
 export interface LoyaltyProgramDto {
   id: string;
@@ -237,22 +295,28 @@ export interface LoyaltyProgramDto {
   isActive: boolean;
   rulesConfig: LoyaltyRulesConfigDto;
   rewardsCatalog: LoyaltyRewardTierDto[];
+  createdAt?: string;
   updatedAt: string;
 }
 
 export const RedeemLoyaltySchema = z
   .object({
-    customerId: z.string().min(1, "Customer is required"),
+    customerId: z.string().min(1).optional(),
+    phone: z.string().trim().min(8).max(20).optional(),
     rewardId: z.string().min(1).optional(),
     pointsToRedeem: z.coerce.number().int().positive().optional(),
     cashbackToRedeem: z.coerce.number().positive().optional(),
-    note: z.string().trim().max(240).optional(),
+    orderAmount: z.coerce.number().nonnegative().optional(),
+    note: z.string().trim().max(300).optional(),
   })
-  .refine(
-    (v) => Boolean(v.rewardId || v.pointsToRedeem || v.cashbackToRedeem),
-    { message: "Select a reward or enter points/cashback to redeem" }
-  );
+  .refine((v) => Boolean(v.customerId || v.phone), {
+    message: "Customer is required",
+  })
+  .refine((v) => Boolean(v.rewardId || v.pointsToRedeem || v.cashbackToRedeem), {
+    message: "Select a reward or enter points/cashback to redeem",
+  });
 export type RedeemLoyaltyInput = z.infer<typeof RedeemLoyaltySchema>;
+export type RedeemLoyaltyDto = RedeemLoyaltyInput;
 
 export interface RedeemLoyaltyResultDto {
   customer: CustomerDetailDto;
@@ -263,17 +327,20 @@ export const QrPurposeSchema = z.enum(["LOYALTY_CHECKIN", "FEEDBACK", "REFERRAL"
 export type QrPurposeDto = z.infer<typeof QrPurposeSchema>;
 
 export const CreateQrCodeSchema = z.object({
-  label: z.string().trim().min(2, "QR label is required").max(80),
+  label: z.string().trim().min(2, "QR label is required").max(120),
   purpose: QrPurposeSchema.default("LOYALTY_CHECKIN"),
 });
 export type CreateQrCodeInput = z.infer<typeof CreateQrCodeSchema>;
+export type CreateQrCodeDto = CreateQrCodeInput;
 
 export interface QrCodeDto {
   id: string;
+  merchantId?: string;
   label: string;
   purpose: QrPurposeDto;
   shortCode: string;
   scanCount: number;
+  shortUrl?: string;
   targetUrl?: string;
   createdAt: string;
 }
@@ -281,19 +348,32 @@ export interface QrCodeDto {
 export const PublicCheckinSchema = z.object({
   phone: z.string().trim().min(8, "Enter a valid mobile number").max(20),
   name: z.string().trim().max(120).optional(),
+  email: z.string().trim().email().optional(),
+  qrShortCode: z.string().trim().optional(),
 });
 export type PublicCheckinInput = z.infer<typeof PublicCheckinSchema>;
+export type PublicCheckinDto = PublicCheckinInput;
 
 export const PublicRedeemSchema = z
   .object({
     phone: z.string().trim().min(8).max(20),
     rewardId: z.string().min(1).optional(),
+    pointsToRedeem: z.coerce.number().int().positive().optional(),
+    cashbackToRedeem: z.coerce.number().positive().optional(),
     cashbackAmount: z.coerce.number().positive().optional(),
+    note: z.string().trim().max(300).optional(),
   })
-  .refine((v) => Boolean(v.rewardId || v.cashbackAmount), {
-    message: "Select a reward or cashback amount to redeem",
-  });
+  .refine(
+    (v) =>
+      Boolean(
+        v.rewardId || v.pointsToRedeem || v.cashbackToRedeem || v.cashbackAmount
+      ),
+    {
+      message: "Select a reward or cashback amount to redeem",
+    }
+  );
 export type PublicRedeemInput = z.infer<typeof PublicRedeemSchema>;
+export type PublicRedeemDto = PublicRedeemInput;
 
 export interface PublicStoreSummaryDto {
   id: string;
@@ -304,6 +384,10 @@ export interface PublicStoreSummaryDto {
   primaryColor: string;
   currency: string;
   googleReviewUrl: string | null;
+}
+
+export interface PublicMerchantDto extends PublicStoreSummaryDto {
+  loyaltyProgram: LoyaltyProgramDto | null;
 }
 
 export interface PublicWalletDto {
@@ -321,4 +405,3 @@ export interface PublicWalletDto {
   loyaltyProgram: LoyaltyProgramDto | null;
   transactions: LoyaltyTransactionDto[];
 }
-

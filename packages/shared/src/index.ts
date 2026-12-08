@@ -45,6 +45,7 @@ export const RecordOrderSchema = z.object({
   externalPosId: z.string().optional(),
   source: z.enum(["MANUAL", "CSV", "POS_WEBHOOK", "QR"]).default("MANUAL"),
   orderedAt: z.string().datetime().optional(),
+  qrCodeId: z.string().optional(),
 });
 export type RecordOrderInput = z.infer<typeof RecordOrderSchema>;
 

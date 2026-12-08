@@ -54,9 +54,9 @@ export function RedeemRewardModal({
 
     void apiClient.getLoyaltyProgram().then((res) => {
       setProgram(res.data);
-      const firstReward = res.data.rewardsCatalog?.[0];
+      const firstReward = res.data?.rewardsCatalog?.[0];
       setSelectedRewardId(firstReward?.id ?? "");
-      if (res.data.type === "CASHBACK") {
+      if (res.data?.type === "CASHBACK") {
         setMode("cashback");
       } else if (firstReward) {
         setMode("reward");

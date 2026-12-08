@@ -27,6 +27,13 @@ function getOfferSummary(
     return "Check in with your mobile number to view your member perks.";
   }
   if (program.type === "CASHBACK") {
+    if (
+      program.cashbackMode === "LIFETIME_SPENT" &&
+      program.rulesConfig.tiers?.length
+    ) {
+      const topPct = Math.max(...program.rulesConfig.tiers.map((t) => t.percent));
+      return `Unlock up to ${topPct}% cashback as your lifetime spend grows.`;
+    }
     return `Earn ${program.rulesConfig.percent ?? 10}% instant cashback on every bill.`;
   }
   if (program.type === "VISIT_MADE") {
@@ -67,9 +74,15 @@ export default function StoreCheckinPage({
     e.preventDefault();
     setError(null);
 
+    const qrShortCode =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("qr") || undefined
+        : undefined;
+
     const parsed = PublicCheckinSchema.safeParse({
       phone,
       name: name.trim() || undefined,
+      qrShortCode,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Enter a valid mobile number.");
