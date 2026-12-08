@@ -1,0 +1,220 @@
+import type {
+  AuthResponseDto,
+  AuthUserDto,
+  BusinessHoursItemDto,
+  CreateCustomerInput,
+  CsvImportResultDto,
+  CustomerDetailDto,
+  CustomerFilterInput,
+  ImportCustomersCsvInput,
+  LoginInput,
+  MerchantDto,
+  OrderDto,
+  PaginatedCustomersDto,
+  RecordOrderInput,
+  RegisterInput,
+  UpdateBusinessHoursInput,
+  UpdateMerchantInput,
+  UpdateProfileInput,
+} from "@reelo/shared";
+import { demoStore } from "./demo-store";
+
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:4000";
+
+const TOKEN_STORAGE_KEY = "eb_auth_token";
+const TOKEN_COOKIE_NAME = "eb_token";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setAuthToken(token: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  document.cookie = `${TOKEN_COOKIE_NAME}=${encodeURIComponent(token)}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
+}
+
+export function clearAuthToken() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  document.cookie = `${TOKEN_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+}
+
+type FallbackTrigger = () => void;
+let onFallbackCallback: FallbackTrigger | null = null;
+
+export function registerDemoFallbackListener(cb: FallbackTrigger) {
+  onFallbackCallback = cb;
+}
+
+async function requestWithFallback<T>(
+  path: string,
+  init: RequestInit,
+  fallback: () => T
+): Promise<{ data: T; isDemo: boolean }> {
+  const token = getAuthToken();
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  try {
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+    });
+
+    if (res.status === 404) {
+      onFallbackCallback?.();
+      return { data: fallback(), isDemo: true };
+    }
+
+    if (!res.ok) {
+      let message = `Request failed (${res.status})`;
+      try {
+        const body = (await res.json()) as { message?: string; error?: string };
+        message = body.message || body.error || message;
+      } catch {
+        // Ignore JSON parse failure
+      }
+      throw new ApiError(message, res.status);
+    }
+
+    const data = (await res.json()) as T;
+    return { data, isDemo: false };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    onFallbackCallback?.();
+    return { data: fallback(), isDemo: true };
+  }
+}
+
+export const apiClient = {
+  async login(input: LoginInput) {
+    const result = await requestWithFallback<AuthResponseDto>(
+      "/api/v1/auth/login",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.login(input)
+    );
+    setAuthToken(result.data.token);
+    return result;
+  },
+
+  async register(input: RegisterInput) {
+    const result = await requestWithFallback<AuthResponseDto>(
+      "/api/v1/auth/register",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.register(input)
+    );
+    setAuthToken(result.data.token);
+    return result;
+  },
+
+  async getMe() {
+    return requestWithFallback<{ user: AuthUserDto; merchant: MerchantDto }>(
+      "/api/v1/auth/me",
+      { method: "GET" },
+      () => demoStore.me()
+    );
+  },
+
+  async updateProfile(input: UpdateProfileInput) {
+    return requestWithFallback<AuthUserDto>(
+      "/api/v1/auth/me",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateProfile(input)
+    );
+  },
+
+  async resendVerification() {
+    return requestWithFallback<{ sent: boolean; message?: string }>(
+      "/api/v1/auth/resend-verification",
+      { method: "POST" },
+      () => demoStore.resendVerification()
+    );
+  },
+
+  async getMerchant() {
+    return requestWithFallback<MerchantDto>(
+      "/api/v1/merchants/me",
+      { method: "GET" },
+      () => demoStore.getMerchant()
+    );
+  },
+
+  async updateMerchant(input: UpdateMerchantInput) {
+    return requestWithFallback<MerchantDto>(
+      "/api/v1/merchants/me",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateMerchant(input)
+    );
+  },
+
+  async updateBusinessHours(input: UpdateBusinessHoursInput) {
+    return requestWithFallback<BusinessHoursItemDto[]>(
+      "/api/v1/merchants/business-hours",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateBusinessHours(input)
+    );
+  },
+
+  async listCustomers(filter: Partial<CustomerFilterInput>) {
+    const params = new URLSearchParams();
+    if (filter.search) params.set("search", filter.search);
+    if (filter.lifecycleStage) params.set("lifecycleStage", filter.lifecycleStage);
+    if (filter.page) params.set("page", String(filter.page));
+    if (filter.limit) params.set("limit", String(filter.limit));
+
+    const query = params.toString();
+    return requestWithFallback<PaginatedCustomersDto>(
+      `/api/v1/customers${query ? `?${query}` : ""}`,
+      { method: "GET" },
+      () => demoStore.listCustomers(filter)
+    );
+  },
+
+  async getCustomer(id: string) {
+    return requestWithFallback<CustomerDetailDto | null>(
+      `/api/v1/customers/${encodeURIComponent(id)}`,
+      { method: "GET" },
+      () => demoStore.getCustomer(id)
+    );
+  },
+
+  async createCustomer(input: CreateCustomerInput) {
+    return requestWithFallback<CustomerDetailDto>(
+      "/api/v1/customers",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.createCustomer(input)
+    );
+  },
+
+  async recordOrder(input: RecordOrderInput) {
+    return requestWithFallback<{ customer: CustomerDetailDto; order: OrderDto }>(
+      "/api/v1/orders",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.recordOrder(input)
+    );
+  },
+
+  async importCustomersCsv(input: ImportCustomersCsvInput) {
+    return requestWithFallback<CsvImportResultDto>(
+      "/api/v1/customers/import-csv",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.importCsv(input)
+    );
+  },
+};

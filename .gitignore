@@ -6,3 +6,5 @@ build/
 .env.local
 *.tsbuildinfo
 .DS_Store
+MWX_Worksheet_IV_Sem.xlsx
+~$*.xlsx

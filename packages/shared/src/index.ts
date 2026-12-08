@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./schemas";
+
 export const SIDEBAR_MODULES = [
   { key: "dashboard", label: "Dashboard", href: "/dashboard" },
   { key: "smart-insights", label: "Smart Insights", href: "/smart-insights" },
@@ -33,6 +35,7 @@ export const CreateCustomerSchema = z.object({
   birthday: z.string().datetime().optional(),
   tags: z.array(z.string()).optional(),
 });
+export type CreateCustomerInput = z.infer<typeof CreateCustomerSchema>;
 
 export const RecordOrderSchema = z.object({
   phone: z.string().min(8).max(20),
@@ -41,12 +44,14 @@ export const RecordOrderSchema = z.object({
   externalPosId: z.string().optional(),
   source: z.enum(["MANUAL", "CSV", "POS_WEBHOOK", "QR"]).default("MANUAL"),
 });
+export type RecordOrderInput = z.infer<typeof RecordOrderSchema>;
 
 export const SubmitFeedbackSchema = z.object({
   rating: z.number().int().min(1).max(5),
   comment: z.string().max(1000).optional(),
   phone: z.string().optional(),
 });
+export type SubmitFeedbackInput = z.infer<typeof SubmitFeedbackSchema>;
 
 /**
  * Computes start/end timestamps for "Today" or "Yesterday" using a merchant's

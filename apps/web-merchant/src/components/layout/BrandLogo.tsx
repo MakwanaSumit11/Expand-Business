@@ -1,4 +1,4 @@
-export function ReeloLogo() {
+export function BrandLogo() {
   return (
     <div className="flex items-center gap-2 select-none">
       <svg

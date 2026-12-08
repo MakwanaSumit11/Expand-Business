@@ -11,7 +11,7 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 ## Sprint 1: Foundation, Auth, Business Setup & Customer Capture
 
 ### Shared (`packages/shared`)
-- [ ] **SH-01**: Add Zod schemas & response types for Auth (`login`, `register`), Merchant (`BusinessHours`), Customer (`filter`, `CSV row`), and Order (`create`).
+- [x] **SH-01**: Add Zod schemas & response types for Auth (`login`, `register`), Merchant (`BusinessHours`), Customer (`filter`, `CSV row`), and Order (`create`).
 
 ### Partner 2 — Backend (`packages/db`, `apps/api`)
 - [ ] **BE-01 (`auth`)**: Implement `/api/v1/auth/register`, `/login`, `/me`, and `/resend-verification` (JWT + bcrypt + auto-create `Merchant` + 4 `CreditWallet` rows with 100 trial credits each).
@@ -20,10 +20,10 @@ This checklist breaks down all **12 Reelo sidebar modules**, **Settings & Credit
 - [ ] **BE-04 (`customer-insights`)**: Implement `GET /api/v1/customers` (search, lifecycle filter, pagination) and `GET /api/v1/customers/:id` (profile + order & loyalty history).
 
 ### Partner 1 — Frontend (`apps/web-merchant`)
-- [ ] **FE-01 (`auth`)**: Build `/login`, `/register`, auth guard middleware, and wire the top amber "Verify your email address... Resend" banner.
-- [ ] **FE-02 (`settings`)**: Build **Settings** page — store branding (logo, banner color/image, Google Review URL) and **Business Hours** 7-day editor (linked from Dashboard alert banner).
-- [ ] **FE-03 (`add-customers`)**: Build **Add customers** page — quick customer + bill entry form, CSV upload previewer, and POS webhook key copy box.
-- [ ] **FE-04 (`customer-insights`)**: Build **Customer insights** page — customer table, lifecycle stage pills (`New`, `Active`, `At Risk`, `Lapsed`), and slide-over customer profile drawer.
+- [x] **FE-01 (`auth`)**: Build `/login`, `/register`, auth guard middleware, and wire the top amber "Verify your email address... Resend" banner.
+- [x] **FE-02 (`settings`)**: Build **Settings** page — store branding (logo, banner color/image, Google Review URL) and **Business Hours** 7-day editor (linked from Dashboard alert banner).
+- [x] **FE-03 (`add-customers`)**: Build **Add customers** page — quick customer + bill entry form, CSV upload previewer, and POS webhook key copy box.
+- [x] **FE-04 (`customer-insights`)**: Build **Customer insights** page — customer table, lifecycle stage pills (`New`, `Active`, `At Risk`, `Lapsed`), and slide-over customer profile drawer.
 
 ---
 

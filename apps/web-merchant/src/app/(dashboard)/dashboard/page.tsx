@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FileDown, CheckCircle2 } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   SalesCoinIllustration,
   OrdersBagIllustration,
@@ -105,9 +106,11 @@ const HIGHLIGHTS_BY_DAY: Record<
 };
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [selectedDay, setSelectedDay] = useState<HighlightDay>("YESTERDAY");
   const [reportToast, setReportToast] = useState(false);
 
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "there";
   const cards = HIGHLIGHTS_BY_DAY[selectedDay];
 
   function handleGetEmailReport() {
@@ -120,7 +123,7 @@ export default function DashboardPage() {
       {/* Greeting + Email Report */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-greeting text-[28px] leading-tight font-medium tracking-tight text-slate-900">
-          Hi Mitra <span className="not-italic">👋</span>
+          Hi {firstName} <span className="not-italic">👋</span>
         </h1>
 
         <div className="relative">

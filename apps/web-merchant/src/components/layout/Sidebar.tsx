@@ -17,7 +17,7 @@ import {
   UserRoundPlus,
 } from "lucide-react";
 import { SIDEBAR_MODULES } from "@reelo/shared";
-import { ReeloLogo } from "./ReeloLogo";
+import { BrandLogo } from "./BrandLogo";
 
 const ICONS = {
   dashboard: BarChart3,
@@ -41,7 +41,7 @@ export function Sidebar() {
     <aside className="sticky top-0 flex h-screen w-[224px] shrink-0 flex-col bg-white px-3 pt-4 pb-4">
       <div className="mb-5 px-2">
         <Link href="/dashboard" className="inline-flex items-center">
-          <ReeloLogo />
+          <BrandLogo />
         </Link>
       </div>
 
