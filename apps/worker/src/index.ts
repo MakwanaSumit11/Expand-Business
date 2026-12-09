@@ -1,9 +1,58 @@
-import { prisma, scanSmartInsightsForMerchant } from "@business-expand/db";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  dispatchDailySummaryEmail,
+  prisma,
+  scanSmartInsightsForMerchant,
+  type DailySummaryEmailPayload,
+} from "@business-expand/db";
 import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 
+function loadRootEnv(): void {
+  const candidates = [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), "../../.env"),
+  ];
+  for (const envPath of candidates) {
+    if (!fs.existsSync(envPath)) continue;
+    const raw = fs.readFileSync(envPath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx === -1) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+    break;
+  }
+}
+
+loadRootEnv();
+
 const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
 const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+
+let lastRedisErrAt = 0;
+connection.on("error", (err: Error & { code?: string }) => {
+  const now = Date.now();
+  if (now - lastRedisErrAt < 10_000) return;
+  lastRedisErrAt = now;
+  const detail = err.message || err.code || "ECONNREFUSED";
+  console.error(
+    `[worker:redis] Cannot connect to ${redisUrl} (${detail}). Start Docker Desktop and run: docker compose up -d redis`
+  );
+});
 
 export const QUEUES = {
   CAMPAIGN_DISPATCH: "campaign-dispatch",
@@ -54,55 +103,8 @@ const insightsWorker = new Worker(
 const emailReportWorker = new Worker(
   QUEUES.EMAIL_REPORTS,
   async (job) => {
-    const data = job.data as {
-      merchantName: string;
-      recipientEmail: string;
-      currency: string;
-      yesterday: {
-        sales: number;
-        orders: number;
-        customers: number;
-        rewardsRedeemed: number;
-      };
-      capturePercent30d: number;
-    };
-
-    const subject = `${data.merchantName} — Daily Business Summary`;
-    const html = `
-      <h2>${data.merchantName} Daily Summary</h2>
-      <p><strong>Yesterday's Sales:</strong> ${data.currency} ${data.yesterday.sales}</p>
-      <p><strong>Orders:</strong> ${data.yesterday.orders}</p>
-      <p><strong>Customers:</strong> ${data.yesterday.customers}</p>
-      <p><strong>Rewards Redeemed:</strong> ${data.yesterday.rewardsRedeemed}</p>
-      <p><strong>30-day Mobile Capture Rate:</strong> ${data.capturePercent30d}%</p>
-    `.trim();
-
-    const resendKey = process.env.RESEND_API_KEY;
-    if (resendKey) {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: process.env.EMAIL_FROM ?? "reports@expandbusiness.local",
-          to: [data.recipientEmail],
-          subject,
-          html,
-        }),
-      });
-      if (!res.ok) {
-        throw new Error(`Resend API error (${res.status})`);
-      }
-      console.log(`[worker:email-reports] sent report to ${data.recipientEmail} via Resend`);
-      return;
-    }
-
-    console.log(
-      `[worker:email-reports] (sandbox) dispatched "${subject}" to ${data.recipientEmail}`,
-      data.yesterday
-    );
+    const data = job.data as DailySummaryEmailPayload;
+    await dispatchDailySummaryEmail(data);
   },
   { connection }
 );
@@ -114,14 +116,18 @@ for (const w of [campaignWorker, insightsWorker, emailReportWorker]) {
 }
 
 // Schedule repeating Smart Insights sweep every 6 hours when worker runs
-void insightsQueue.add(
-  "scheduled-insights-sweep",
-  {},
-  {
-    repeat: { every: 6 * 60 * 60 * 1000 },
-    jobId: "scheduled-insights-sweep",
-  }
-);
+void insightsQueue
+  .add(
+    "scheduled-insights-sweep",
+    {},
+    {
+      repeat: { every: 6 * 60 * 60 * 1000 },
+      jobId: "scheduled-insights-sweep",
+    }
+  )
+  .catch((err: Error) => {
+    console.error("[worker:insights] failed to schedule repeat sweep:", err.message);
+  });
 
 console.log(
   "[worker] BullMQ worker started for queues:",

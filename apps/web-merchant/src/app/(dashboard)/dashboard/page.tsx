@@ -37,7 +37,7 @@ export default function DashboardPage() {
   const { user, merchant } = useAuth();
   const currency = merchant?.currency ?? "INR";
 
-  const [selectedDay, setSelectedDay] = useState<AnalyticsDayDto>("YESTERDAY");
+  const [selectedDay, setSelectedDay] = useState<AnalyticsDayDto>("TODAY");
   const [highlights, setHighlights] = useState<DashboardHighlightsDto | null>(
     null
   );
@@ -189,17 +189,6 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setSelectedDay("YESTERDAY")}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                selectedDay === "YESTERDAY"
-                  ? "bg-[#18181B] text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              Yesterday
-            </button>
-            <button
-              type="button"
               onClick={() => setSelectedDay("TODAY")}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 selectedDay === "TODAY"
@@ -208,6 +197,17 @@ export default function DashboardPage() {
               }`}
             >
               Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDay("YESTERDAY")}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                selectedDay === "YESTERDAY"
+                  ? "bg-[#18181B] text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Yesterday
             </button>
           </div>
         </div>

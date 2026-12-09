@@ -1,3 +1,4 @@
+import type { DailySummaryEmailPayload } from "@business-expand/db";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
@@ -8,20 +9,7 @@ export const QUEUES = {
   EMAIL_REPORTS: "email-reports",
 } as const;
 
-export interface EmailReportJobPayload {
-  merchantId: string;
-  merchantName: string;
-  recipientEmail: string;
-  currency: string;
-  yesterday: {
-    sales: number;
-    orders: number;
-    customers: number;
-    rewardsRedeemed: number;
-  };
-  capturePercent30d: number;
-  requestedAt: string;
-}
+export type EmailReportJobPayload = DailySummaryEmailPayload;
 
 let emailReportQueue: Queue<EmailReportJobPayload> | null = null;
 let insightsQueue: Queue<{ merchantId: string }> | null = null;

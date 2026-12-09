@@ -1,4 +1,4 @@
-import { prisma } from "@business-expand/db";
+import { dispatchDailySummaryEmail, prisma } from "@business-expand/db";
 import {
   AnalyticsDaySchema,
   getBusinessDayWindow,
@@ -456,13 +456,13 @@ export async function registerAnalyticsRoutes(app: FastifyInstance) {
     }
   );
 
-  // BE-12: Email Report Dispatch via BullMQ
+  // BE-12: Email Report Dispatch via BullMQ (with direct fallback when Redis is offline)
   app.post(
     "/api/v1/analytics/email-report",
     { preHandler: [requireAuth] },
     async (request) => {
       const merchantId = request.auth.merchantId;
-      const [user, merchant, yesterday] = await Promise.all([
+      const [user, merchant, today, yesterday] = await Promise.all([
         prisma.user.findUnique({
           where: { id: request.auth.userId },
           select: { email: true },
@@ -471,6 +471,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance) {
           where: { id: merchantId },
           select: { name: true, currency: true },
         }),
+        computeHighlightsForMerchant(merchantId, "TODAY"),
         computeHighlightsForMerchant(merchantId, "YESTERDAY"),
       ]);
 
@@ -493,11 +494,17 @@ export async function registerAnalyticsRoutes(app: FastifyInstance) {
       const capturePercent30d =
         orders30d > 0 ? Math.round((validOrders30d / orders30d) * 100) : 0;
 
-      const { queuedInBullMq } = await enqueueEmailReportJob({
+      const payload = {
         merchantId,
         merchantName: merchant?.name ?? "Your Store",
         recipientEmail,
         currency: merchant?.currency ?? "INR",
+        today: {
+          sales: today.sales,
+          orders: today.orders,
+          customers: today.customers,
+          rewardsRedeemed: today.rewardsRedeemed,
+        },
         yesterday: {
           sales: yesterday.sales,
           orders: yesterday.orders,
@@ -506,13 +513,36 @@ export async function registerAnalyticsRoutes(app: FastifyInstance) {
         },
         capturePercent30d,
         requestedAt: new Date().toISOString(),
-      });
+      };
 
+      const { queuedInBullMq } = await enqueueEmailReportJob(payload);
+
+      if (queuedInBullMq) {
+        return {
+          queued: true,
+          queuedInBullMq: true,
+          recipientEmail,
+          message: `Summary report queued for ${recipientEmail}.`,
+        };
+      }
+
+      if (process.env.VITEST || process.env.NODE_ENV === "test") {
+        return {
+          queued: true,
+          queuedInBullMq: false,
+          recipientEmail,
+          message: `Summary report queued for ${recipientEmail}.`,
+        };
+      }
+
+      const directResult = await dispatchDailySummaryEmail(payload);
       return {
         queued: true,
-        queuedInBullMq,
+        queuedInBullMq: false,
         recipientEmail,
-        message: `Summary report queued for ${recipientEmail}.`,
+        message: directResult.sentViaResend
+          ? `Summary report sent to ${recipientEmail}.`
+          : `Report preview logged in API terminal for ${recipientEmail} (add RESEND_API_KEY in .env for live email).`,
       };
     }
   );
