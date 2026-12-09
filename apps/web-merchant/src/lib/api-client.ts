@@ -1,4 +1,5 @@
 import type {
+  AnalyticsDayDto,
   AuthResponseDto,
   AuthUserDto,
   BusinessHoursItemDto,
@@ -7,6 +8,10 @@ import type {
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
+  DashboardBenchmarksDto,
+  DashboardHighlightsDto,
+  DashboardTrendsDto,
+  EmailReportResponseDto,
   ImportCustomersCsvInput,
   LoginInput,
   LoyaltyProgramDto,
@@ -18,6 +23,7 @@ import type {
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
   RegisterInput,
+  SmartInsightDto,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
@@ -224,19 +230,41 @@ export const apiClient = {
     );
   },
 
-  async getLoyaltyProgram() {
+  async getLoyaltyPrograms() {
     const res = await requestWithFallback<
-      LoyaltyProgramDto | { program: LoyaltyProgramDto | null } | null
+      | LoyaltyProgramDto
+      | { program: LoyaltyProgramDto | null; programs?: LoyaltyProgramDto[] }
+      | null
     >(
       "/api/v1/loyalty",
       { method: "GET" },
       () => demoStore.getLoyalty()
     );
-    const program =
+    if (res.data && typeof res.data === "object" && "programs" in res.data) {
+      return {
+        data: {
+          program: res.data.program ?? null,
+          programs: res.data.programs ?? (res.data.program ? [res.data.program] : []),
+        },
+        isDemo: res.isDemo,
+      };
+    }
+    const single =
       res.data && typeof res.data === "object" && "program" in res.data
         ? res.data.program
         : res.data;
-    return { data: program, isDemo: res.isDemo };
+    return {
+      data: {
+        program: single?.isActive ? single : null,
+        programs: single ? [single] : [],
+      },
+      isDemo: res.isDemo,
+    };
+  },
+
+  async getLoyaltyProgram() {
+    const res = await this.getLoyaltyPrograms();
+    return { data: res.data.program, isDemo: res.isDemo };
   },
 
   async saveLoyaltyProgram(input: UpsertLoyaltyProgramInput) {
@@ -263,13 +291,19 @@ export const apiClient = {
   },
 
   async listQrCodes() {
-    const res = await requestWithFallback<QrCodeDto[] | { items: QrCodeDto[] }>(
+    const res = await requestWithFallback<
+      QrCodeDto[] | { items: QrCodeDto[]; lanIp?: string | null }
+    >(
       "/api/v1/qr-codes",
       { method: "GET" },
       () => demoStore.listQrCodes()
     );
     const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
-    return { data: items, isDemo: res.isDemo };
+    const lanIp =
+      !Array.isArray(res.data) && res.data && "lanIp" in res.data
+        ? (res.data.lanIp ?? null)
+        : null;
+    return { data: items, lanIp, isDemo: res.isDemo };
   },
 
   async createQrCode(input: CreateQrCodeInput) {
@@ -290,6 +324,58 @@ export const apiClient = {
       `/api/v1/qr-codes/${encodeURIComponent(id)}`,
       { method: "DELETE" },
       () => demoStore.deleteQrCode(id)
+    );
+  },
+
+  async getAnalyticsHighlights(day: AnalyticsDayDto) {
+    return requestWithFallback<DashboardHighlightsDto>(
+      `/api/v1/analytics/highlights?day=${day}`,
+      { method: "GET" },
+      () => demoStore.getHighlights(day)
+    );
+  },
+
+  async getAnalyticsTrends(weeks = 12) {
+    return requestWithFallback<DashboardTrendsDto>(
+      `/api/v1/analytics/trends?weeks=${weeks}`,
+      { method: "GET" },
+      () => demoStore.getTrends(weeks)
+    );
+  },
+
+  async getAnalyticsBenchmarks() {
+    return requestWithFallback<DashboardBenchmarksDto>(
+      "/api/v1/analytics/benchmarks",
+      { method: "GET" },
+      () => demoStore.getBenchmarks()
+    );
+  },
+
+  async sendEmailReport() {
+    return requestWithFallback<EmailReportResponseDto>(
+      "/api/v1/analytics/email-report",
+      { method: "POST" },
+      () => demoStore.sendEmailReport()
+    );
+  },
+
+  async listSmartInsights(refresh = false) {
+    const res = await requestWithFallback<
+      SmartInsightDto[] | { items: SmartInsightDto[] }
+    >(
+      `/api/v1/smart-insights${refresh ? "?refresh=1" : ""}`,
+      { method: "GET" },
+      () => demoStore.listSmartInsights()
+    );
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+    return { data: items, isDemo: res.isDemo };
+  },
+
+  async dismissSmartInsight(id: string) {
+    return requestWithFallback<{ id: string; isDismissed: boolean }>(
+      `/api/v1/smart-insights/${encodeURIComponent(id)}/dismiss`,
+      { method: "POST" },
+      () => demoStore.dismissSmartInsight(id)
     );
   },
 };

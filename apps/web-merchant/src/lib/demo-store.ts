@@ -1,4 +1,5 @@
 import type {
+  AnalyticsDayDto,
   AuthResponseDto,
   AuthUserDto,
   BusinessHoursItemDto,
@@ -7,6 +8,10 @@ import type {
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
+  DashboardBenchmarksDto,
+  DashboardHighlightsDto,
+  DashboardTrendsDto,
+  EmailReportResponseDto,
   ImportCustomersCsvInput,
   LoginInput,
   LoyaltyProgramDto,
@@ -19,6 +24,7 @@ import type {
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
   RegisterInput,
+  SmartInsightDto,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
@@ -33,6 +39,7 @@ interface DemoState {
   customers: CustomerDetailDto[];
   loyaltyProgram: LoyaltyProgramDto;
   qrCodes: QrCodeDto[];
+  dismissedInsightIds?: string[];
 }
 
 function defaultBusinessHours(): BusinessHoursItemDto[] {
@@ -789,5 +796,329 @@ export const demoStore = {
     state.qrCodes = state.qrCodes.filter((q) => q.id !== id);
     saveState(state);
     return { deleted: true };
+  },
+
+  getHighlights(day: AnalyticsDayDto): DashboardHighlightsDto {
+    const state = loadState();
+    const now = new Date();
+    const targetDate = new Date(now);
+    if (day === "YESTERDAY") {
+      targetDate.setDate(targetDate.getDate() - 1);
+    }
+    const dayKey = targetDate.toISOString().slice(0, 10);
+
+    let sales = 0;
+    let orders = 0;
+    const customerIds = new Set<string>();
+    let rewardsRedeemed = 0;
+
+    for (const c of state.customers) {
+      for (const ord of c.orders) {
+        if (ord.orderedAt.slice(0, 10) === dayKey) {
+          sales += ord.amount;
+          orders += 1;
+          customerIds.add(c.id);
+        }
+      }
+      for (const tx of c.loyaltyTransactions) {
+        if (
+          tx.createdAt.slice(0, 10) === dayKey &&
+          (tx.txType === "REDEEM" || tx.txType === "CASHBACK_REDEEM")
+        ) {
+          rewardsRedeemed += 1;
+        }
+      }
+    }
+
+    // Seed baseline demo numbers if no orders happened exactly today/yesterday
+    if (orders === 0 && day === "YESTERDAY") {
+      sales = 4280;
+      orders = 7;
+      rewardsRedeemed = 1;
+    }
+
+    return {
+      day,
+      sales,
+      orders,
+      customers: customerIds.size || (day === "YESTERDAY" ? 6 : 0),
+      rewardsRedeemed,
+      hasBusinessHours: (state.merchant.businessHours?.length ?? 0) === 7,
+    };
+  },
+
+  getTrends(weeks = 12): DashboardTrendsDto {
+    const state = loadState();
+    const now = new Date();
+    const count = Math.max(4, Math.min(26, weeks));
+    const series: DashboardTrendsDto["series"] = [];
+
+    let totalSales = 0;
+    let totalOrders = 0;
+    let totalCustomers = 0;
+    let totalRewards = 0;
+
+    const baselineMultipliers = [0.65, 0.72, 0.8, 0.74, 0.9, 1.05, 0.95, 1.12, 1.08, 1.24, 1.18, 1.32];
+
+    for (let i = count - 1; i >= 0; i -= 1) {
+      const end = new Date(now);
+      end.setDate(end.getDate() - i * 7);
+      const start = new Date(end);
+      start.setDate(start.getDate() - 6);
+
+      const label = start.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+      });
+
+      const mult = baselineMultipliers[(count - 1 - i) % baselineMultipliers.length];
+      let sales = Math.round(6200 * mult);
+      let orders = Math.round(11 * mult);
+      let customers = Math.round(9 * mult);
+      let rewardsRedeemed = Math.max(1, Math.round(2 * mult));
+
+      if (i === 0) {
+        // Reflect live orders created in demo store this week
+        const liveSales = state.customers.reduce(
+          (sum, c) =>
+            sum +
+            c.orders
+              .filter((o) => new Date(o.orderedAt) >= start)
+              .reduce((s, o) => s + o.amount, 0),
+          0
+        );
+        const liveOrders = state.customers.reduce(
+          (sum, c) =>
+            sum + c.orders.filter((o) => new Date(o.orderedAt) >= start).length,
+          0
+        );
+        if (liveOrders > 0) {
+          sales += Math.round(liveSales);
+          orders += liveOrders;
+          customers += Math.min(liveOrders, state.customers.length);
+        }
+      }
+
+      totalSales += sales;
+      totalOrders += orders;
+      totalCustomers += customers;
+      totalRewards += rewardsRedeemed;
+
+      series.push({
+        label,
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+        sales,
+        orders,
+        customers,
+        rewardsRedeemed,
+      });
+    }
+
+    return {
+      weeks: count,
+      totals: {
+        sales: totalSales,
+        orders: totalOrders,
+        customers: totalCustomers,
+        rewardsRedeemed: totalRewards,
+      },
+      series,
+    };
+  },
+
+  getBenchmarks(): DashboardBenchmarksDto {
+    const state = loadState();
+    const totalCustomers = state.customers.length;
+    const validPhones = state.customers.filter((c) => c.isPhoneValid).length;
+    const totalOrders = Math.max(
+      totalCustomers,
+      state.customers.reduce((s, c) => s + c.visitCount, 0)
+    );
+    const capturePercent = totalOrders
+      ? Math.min(100, Math.round((validPhones / Math.max(1, totalCustomers)) * 74))
+      : 0;
+
+    const visitCounts = [1, 2, 3, 4, 5].map((n) => ({
+      visitNumber: n,
+      label:
+        n === 1
+          ? "1st visit"
+          : n === 2
+            ? "2nd visit"
+            : n === 3
+              ? "3rd visit"
+              : `${n}th visit`,
+      count: state.customers.filter((c) => c.visitCount >= n).length,
+    }));
+    const baseCount = Math.max(1, visitCounts[0].count);
+    const steps = visitCounts.map((step) => ({
+      ...step,
+      conversionPercent: Math.round((step.count / baseCount) * 100),
+    }));
+
+    const totalRevenue = state.customers.reduce((s, c) => s + c.totalSpent, 0);
+    const totalVisits = Math.max(
+      1,
+      state.customers.reduce((s, c) => s + c.visitCount, 0)
+    );
+    const overallAov = Math.round(totalRevenue / totalVisits) || 580;
+
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const nowMonth = new Date().getMonth();
+    const aovSeries = Array.from({ length: 12 }, (_, idx) => {
+      const mIdx = (nowMonth - 11 + idx + 12) % 12;
+      const factor = 0.85 + ((idx * 7) % 15) * 0.025;
+      return {
+        month: monthNames[mIdx],
+        averageOrderValue: Math.round(overallAov * factor),
+        orderCount: 18 + ((idx * 5) % 14),
+      };
+    });
+
+    const redemptions = state.customers.reduce(
+      (sum, c) =>
+        sum +
+        c.loyaltyTransactions.filter(
+          (tx) => tx.txType === "REDEEM" || tx.txType === "CASHBACK_REDEEM"
+        ).length,
+      0
+    );
+
+    const qrScans = state.qrCodes.reduce((sum, q) => sum + q.scanCount, 0);
+
+    return {
+      captureRate30d: {
+        validCapturedCount: validPhones,
+        totalOrdersCount: totalOrders,
+        capturePercent,
+        industryBenchmarkPercent: 80,
+      },
+      visitFunnel6m: {
+        fifthVisitPercent: steps[4]?.conversionPercent ?? 0,
+        steps,
+      },
+      aov12m: {
+        overallAov,
+        series: aovSeries,
+      },
+      programs: {
+        loyalty: {
+          redemptions,
+          redemptionRate: totalCustomers
+            ? Math.round((redemptions / totalCustomers) * 100)
+            : 0,
+          estRevenueGain: redemptions * overallAov,
+        },
+        campaign: {
+          totalSent: 0,
+          customersVisited: 0,
+          approxRevenueGain: 0,
+        },
+        feedback: {
+          totalFeedbacks: 0,
+          averageRating: 0,
+          negativePercent: 0,
+        },
+        autoCampaign: {
+          activeCount: 0,
+          totalCount: 5,
+          customersVisited: 0,
+          approxRevenueGain: 0,
+        },
+        qrCodes: {
+          activeCount: state.qrCodes.length,
+          customersCaptured: qrScans,
+          approxRevenue: qrScans * Math.round(overallAov * 0.6),
+        },
+        referral: {
+          potentialCustomers: 0,
+          newCustomers: 0,
+          approxRevenue: 0,
+        },
+      },
+    };
+  },
+
+  listSmartInsights(): SmartInsightDto[] {
+    const state = loadState();
+    const dismissed = new Set(state.dismissedInsightIds ?? []);
+    const atRiskOrLapsed = state.customers.filter(
+      (c) => c.lifecycleStage === "AT_RISK" || c.lifecycleStage === "LAPSED"
+    ).length;
+
+    const allInsights: SmartInsightDto[] = [
+      {
+        id: "ins_capture_80",
+        category: "CAPTURE_RATE",
+        severity: "WARNING",
+        title: "Mobile capture rate is below the 80% industry benchmark",
+        description:
+          "Capturing customer phone numbers at checkout powers automated win-backs and loyalty retention. Place counter QR standees or connect your POS webhook.",
+        ctaLabel: "Create Counter QR",
+        ctaRoute: "/qr-code",
+        isDismissed: dismissed.has("ins_capture_80"),
+        createdAt: daysAgoIso(1),
+      },
+      {
+        id: "ins_lapsed_winback",
+        category: "RETENTION",
+        severity: "OPPORTUNITY",
+        title: `${atRiskOrLapsed || 2} high-potential customers haven't visited recently`,
+        description:
+          "Customers in At-Risk and Lapsed stages respond well to a limited-time bonus points or cashback nudge via WhatsApp or SMS.",
+        ctaLabel: "Launch Win-Back Campaign",
+        ctaRoute: "/campaigns",
+        isDismissed: dismissed.has("ins_lapsed_winback"),
+        createdAt: daysAgoIso(2),
+      },
+      {
+        id: "ins_loyalty_active",
+        category: "LOYALTY",
+        severity: "INFO",
+        title: state.loyaltyProgram.isActive
+          ? "Boost repeat visits with a 2nd-visit milestone reward"
+          : "Activate your Loyalty program to turn walk-ins into repeat regulars",
+        description: state.loyaltyProgram.isActive
+          ? "Adding an entry-level reward around 100-150 points increases 2nd-to-3rd visit conversion."
+          : "Choose Cashback, Amount Spent, or Visit Made rewards and publish your digital wallet.",
+        ctaLabel: "Configure Loyalty",
+        ctaRoute: "/loyalty",
+        isDismissed: dismissed.has("ins_loyalty_active"),
+        createdAt: daysAgoIso(3),
+      },
+      {
+        id: "ins_pos_capture",
+        category: "CAMPAIGN",
+        severity: "OPPORTUNITY",
+        title: "Automate bill ingestion from your POS",
+        description:
+          "Use your store's POS API key to sync completed orders in real time and trigger instant loyalty earn notifications.",
+        ctaLabel: "View POS Webhook Key",
+        ctaRoute: "/add-customers",
+        isDismissed: dismissed.has("ins_pos_capture"),
+        createdAt: daysAgoIso(4),
+      },
+    ];
+
+    return allInsights;
+  },
+
+  dismissSmartInsight(id: string): { id: string; isDismissed: boolean } {
+    const state = loadState();
+    const next = new Set(state.dismissedInsightIds ?? []);
+    next.add(id);
+    state.dismissedInsightIds = Array.from(next);
+    saveState(state);
+    return { id, isDismissed: true };
+  },
+
+  sendEmailReport(): EmailReportResponseDto {
+    const state = loadState();
+    return {
+      queued: true,
+      recipientEmail: state.user.email,
+      message: `Summary report queued for ${state.user.email}.`,
+    };
   },
 };

@@ -1,14 +1,54 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import { prisma } from "@business-expand/db";
 import { CreateQrCodeSchema } from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../lib/auth.js";
 import { NotFoundError } from "../lib/errors.js";
 
-function buildTargetUrl(slug: string, purpose: string, shortCode: string): string {
-  const baseUrl = (
-    process.env.NEXT_PUBLIC_CUSTOMER_APP_URL ?? "http://localhost:3001"
-  ).replace(/\/$/, "");
+function getLanIp(): string | null {
+  const nets = os.networkInterfaces();
+  for (const entries of Object.values(nets)) {
+    for (const net of entries ?? []) {
+      if (net.family === "IPv4" && !net.internal && !net.address.startsWith("169.254.")) {
+        return net.address;
+      }
+    }
+  }
+  return null;
+}
+
+function resolvePublicBaseUrl(configuredUrl: string, requestHost?: string): string {
+  const clean = configuredUrl.replace(/\/$/, "");
+  if (!requestHost) return clean;
+
+  const incomingHostname = requestHost.split(":")[0];
+  if (!incomingHostname || incomingHostname === "localhost" || incomingHostname === "127.0.0.1") {
+    return clean;
+  }
+
+  try {
+    const parsed = new URL(clean);
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      parsed.hostname = incomingHostname;
+      return parsed.toString().replace(/\/$/, "");
+    }
+  } catch {
+    // Keep configured URL if invalid
+  }
+  return clean;
+}
+
+function buildTargetUrl(
+  slug: string,
+  purpose: string,
+  shortCode: string,
+  requestHost?: string
+): string {
+  const baseUrl = resolvePublicBaseUrl(
+    process.env.NEXT_PUBLIC_CUSTOMER_APP_URL ?? "http://localhost:3001",
+    requestHost
+  );
 
   if (purpose === "FEEDBACK") {
     return `${baseUrl}/${slug}/feedback?qr=${shortCode}`;
@@ -40,6 +80,7 @@ export async function registerQrCodeRoutes(app: FastifyInstance) {
     );
 
     return {
+      lanIp: getLanIp(),
       items: items.map((qr) => ({
         ...qr,
         shortUrl: `${apiBase}/q/${qr.shortCode}`,
@@ -113,7 +154,12 @@ export async function registerQrCodeRoutes(app: FastifyInstance) {
       data: { scanCount: { increment: 1 } },
     });
 
-    const targetUrl = buildTargetUrl(qrCode.merchant.slug, qrCode.purpose, qrCode.shortCode);
+    const targetUrl = buildTargetUrl(
+      qrCode.merchant.slug,
+      qrCode.purpose,
+      qrCode.shortCode,
+      request.headers.host
+    );
     return reply.redirect(targetUrl);
   });
 }

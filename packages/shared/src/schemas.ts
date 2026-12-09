@@ -405,3 +405,137 @@ export interface PublicWalletDto {
   loyaltyProgram: LoyaltyProgramDto | null;
   transactions: LoyaltyTransactionDto[];
 }
+
+// ==========================================
+// ANALYTICS & SMART INSIGHTS (SPRINT 3)
+// ==========================================
+
+export const AnalyticsDaySchema = z.enum(["YESTERDAY", "TODAY"]);
+export type AnalyticsDayDto = z.infer<typeof AnalyticsDaySchema>;
+
+export interface DashboardHighlightsDto {
+  day: AnalyticsDayDto;
+  sales: number;
+  orders: number;
+  customers: number;
+  rewardsRedeemed: number;
+  hasBusinessHours: boolean;
+}
+
+export interface TrendBucketDto {
+  label: string;
+  startDate: string;
+  endDate: string;
+  sales: number;
+  orders: number;
+  customers: number;
+  rewardsRedeemed: number;
+}
+
+export interface DashboardTrendsDto {
+  weeks: number;
+  totals: {
+    sales: number;
+    orders: number;
+    customers: number;
+    rewardsRedeemed: number;
+  };
+  series: TrendBucketDto[];
+}
+
+export interface VisitFunnelStepDto {
+  visitNumber: number;
+  label: string;
+  count: number;
+  conversionPercent: number;
+}
+
+export interface MonthlyAovPointDto {
+  month: string;
+  averageOrderValue: number;
+  orderCount: number;
+}
+
+export interface DashboardBenchmarksDto {
+  captureRate30d: {
+    validCapturedCount: number;
+    totalOrdersCount: number;
+    capturePercent: number;
+    industryBenchmarkPercent: number;
+  };
+  visitFunnel6m: {
+    fifthVisitPercent: number;
+    steps: VisitFunnelStepDto[];
+  };
+  aov12m: {
+    overallAov: number;
+    series: MonthlyAovPointDto[];
+  };
+  programs: {
+    loyalty: {
+      redemptions: number;
+      redemptionRate: number;
+      estRevenueGain: number;
+    };
+    campaign: {
+      totalSent: number;
+      customersVisited: number;
+      approxRevenueGain: number;
+    };
+    feedback: {
+      totalFeedbacks: number;
+      averageRating: number;
+      negativePercent: number;
+    };
+    autoCampaign: {
+      activeCount: number;
+      totalCount: number;
+      customersVisited: number;
+      approxRevenueGain: number;
+    };
+    qrCodes: {
+      activeCount: number;
+      customersCaptured: number;
+      approxRevenue: number;
+    };
+    referral: {
+      potentialCustomers: number;
+      newCustomers: number;
+      approxRevenue: number;
+    };
+  };
+}
+
+export const SmartInsightCategorySchema = z.enum([
+  "CAPTURE_RATE",
+  "RETENTION",
+  "LOYALTY",
+  "CAMPAIGN",
+]);
+export type SmartInsightCategoryDto = z.infer<typeof SmartInsightCategorySchema>;
+
+export const SmartInsightSeveritySchema = z.enum([
+  "INFO",
+  "WARNING",
+  "OPPORTUNITY",
+]);
+export type SmartInsightSeverityDto = z.infer<typeof SmartInsightSeveritySchema>;
+
+export interface SmartInsightDto {
+  id: string;
+  category: SmartInsightCategoryDto;
+  severity: SmartInsightSeverityDto;
+  title: string;
+  description: string;
+  ctaLabel: string | null;
+  ctaRoute: string | null;
+  isDismissed: boolean;
+  createdAt: string;
+}
+
+export interface EmailReportResponseDto {
+  queued: boolean;
+  recipientEmail?: string;
+  message: string;
+}
+

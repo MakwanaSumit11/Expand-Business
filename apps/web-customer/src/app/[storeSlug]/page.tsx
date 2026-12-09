@@ -60,10 +60,17 @@ export default function StoreCheckinPage({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void publicApi.getStoreInfo(storeSlug).then((res) => {
-      setStore(res.data.store);
-      setProgram(res.data.loyaltyProgram);
-    });
+    void publicApi
+      .getStoreInfo(storeSlug)
+      .then((res) => {
+        setStore(res.data.store);
+        setProgram(res.data.loyaltyProgram);
+      })
+      .catch((err) => {
+        setError(
+          err instanceof Error ? err.message : "Could not load store details."
+        );
+      });
   }, [storeSlug]);
 
   const primaryColor = store?.primaryColor || "#0D9488";

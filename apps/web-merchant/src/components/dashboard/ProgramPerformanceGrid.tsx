@@ -7,6 +7,7 @@ import {
   QrCode,
   UserPlus,
 } from "lucide-react";
+import type { DashboardBenchmarksDto } from "@business-expand/shared";
 
 interface ProgramCardConfig {
   title: string;
@@ -19,94 +20,174 @@ interface ProgramCardConfig {
   metrics: { value: string; label: string }[];
 }
 
-const PROGRAM_CARDS: ProgramCardConfig[] = [
-  {
-    title: "Loyalty",
-    href: "/loyalty",
-    ctaLabel: "View More",
-    bgClass: "bg-[#FFF7ED]",
-    borderClass: "border-[#FDE8D3]",
-    metricBorderClass: "border-[#FDE8D3]",
-    Icon: HeartHandshake,
-    metrics: [
-      { value: "0", label: "No. of Redemptions" },
-      { value: "0%", label: "Redemption Rate" },
-      { value: "₹0", label: "Est. Revenue Gain" },
-    ],
-  },
-  {
-    title: "Campaign",
-    href: "/campaigns",
-    ctaLabel: "View More",
-    bgClass: "bg-[#F1F7FF]",
-    borderClass: "border-[#DCE8FA]",
-    metricBorderClass: "border-[#E2EEFD]",
-    Icon: Megaphone,
-    metrics: [
-      { value: "0", label: "Total Sent" },
-      { value: "0", label: "Customer's Visited" },
-      { value: "0", label: "Approx. Revenue Gain" },
-    ],
-  },
-  {
-    title: "Feedback",
-    href: "/feedback",
-    ctaLabel: "View More",
-    bgClass: "bg-[#EDFCF3]",
-    borderClass: "border-[#D3F3DF]",
-    metricBorderClass: "border-[#D8F5E3]",
-    Icon: Smile,
-    metrics: [
-      { value: "0", label: "Total Feedbacks" },
-      { value: "0", label: "Average Rating" },
-      { value: "0%", label: "Negative Feedback" },
-    ],
-  },
-  {
-    title: "Auto-campaign",
-    href: "/auto-campaigns",
-    ctaLabel: "View More",
-    bgClass: "bg-[#F3F6FF]",
-    borderClass: "border-[#E1E7FF]",
-    metricBorderClass: "border-[#E6ECFF]",
-    Icon: Megaphone,
-    metrics: [
-      { value: "0 / 5", label: "Currently Active" },
-      { value: "0", label: "Customers visited" },
-      { value: "0", label: "Approx. Revenue Gain" },
-    ],
-  },
-  {
-    title: "QR Codes",
-    href: "/qr-code",
-    ctaLabel: "Create your first QR",
-    bgClass: "bg-[#ECFEFC]",
-    borderClass: "border-[#CCFBF1]",
-    metricBorderClass: "border-[#D5FAF4]",
-    Icon: QrCode,
-    metrics: [
-      { value: "0", label: "Active QR codes" },
-      { value: "0", label: "Customers captured" },
-      { value: "0", label: "Approx. Revenue" },
-    ],
-  },
-  {
-    title: "Referral",
-    href: "/referrals",
-    ctaLabel: "View More",
-    bgClass: "bg-[#FFF1F3]",
-    borderClass: "border-[#FFE0E6]",
-    metricBorderClass: "border-[#FFE5EA]",
-    Icon: UserPlus,
-    metrics: [
-      { value: "0", label: "Potential Customers" },
-      { value: "0", label: "New Customers" },
-      { value: "0", label: "Approx. Revenue" },
-    ],
-  },
-];
+function formatCurrency(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(0)}`;
+  }
+}
 
-export function ProgramPerformanceGrid() {
+export function ProgramPerformanceGrid({
+  programs,
+  currency = "INR",
+}: {
+  programs: DashboardBenchmarksDto["programs"] | null;
+  currency?: string;
+}) {
+  const loyalty = programs?.loyalty ?? {
+    redemptions: 0,
+    redemptionRate: 0,
+    estRevenueGain: 0,
+  };
+  const campaign = programs?.campaign ?? {
+    totalSent: 0,
+    customersVisited: 0,
+    approxRevenueGain: 0,
+  };
+  const feedback = programs?.feedback ?? {
+    totalFeedbacks: 0,
+    averageRating: 0,
+    negativePercent: 0,
+  };
+  const autoCampaign = programs?.autoCampaign ?? {
+    activeCount: 0,
+    totalCount: 5,
+    customersVisited: 0,
+    approxRevenueGain: 0,
+  };
+  const qrCodes = programs?.qrCodes ?? {
+    activeCount: 0,
+    customersCaptured: 0,
+    approxRevenue: 0,
+  };
+  const referral = programs?.referral ?? {
+    potentialCustomers: 0,
+    newCustomers: 0,
+    approxRevenue: 0,
+  };
+
+  const cards: ProgramCardConfig[] = [
+    {
+      title: "Loyalty",
+      href: "/loyalty",
+      ctaLabel: "View More",
+      bgClass: "bg-[#FFF7ED]",
+      borderClass: "border-[#FDE8D3]",
+      metricBorderClass: "border-[#FDE8D3]",
+      Icon: HeartHandshake,
+      metrics: [
+        { value: String(loyalty.redemptions), label: "No. of Redemptions" },
+        { value: `${loyalty.redemptionRate}%`, label: "Redemption Rate" },
+        {
+          value: formatCurrency(loyalty.estRevenueGain, currency),
+          label: "Est. Revenue Gain",
+        },
+      ],
+    },
+    {
+      title: "Campaign",
+      href: "/campaigns",
+      ctaLabel: "View More",
+      bgClass: "bg-[#F1F7FF]",
+      borderClass: "border-[#DCE8FA]",
+      metricBorderClass: "border-[#E2EEFD]",
+      Icon: Megaphone,
+      metrics: [
+        { value: String(campaign.totalSent), label: "Total Sent" },
+        { value: String(campaign.customersVisited), label: "Customer's Visited" },
+        {
+          value: formatCurrency(campaign.approxRevenueGain, currency),
+          label: "Approx. Revenue Gain",
+        },
+      ],
+    },
+    {
+      title: "Feedback",
+      href: "/feedback",
+      ctaLabel: "View More",
+      bgClass: "bg-[#EDFCF3]",
+      borderClass: "border-[#D3F3DF]",
+      metricBorderClass: "border-[#D8F5E3]",
+      Icon: Smile,
+      metrics: [
+        { value: String(feedback.totalFeedbacks), label: "Total Feedbacks" },
+        {
+          value: feedback.averageRating ? feedback.averageRating.toFixed(1) : "0",
+          label: "Average Rating",
+        },
+        { value: `${feedback.negativePercent}%`, label: "Negative Feedback" },
+      ],
+    },
+    {
+      title: "Auto-campaign",
+      href: "/auto-campaigns",
+      ctaLabel: "View More",
+      bgClass: "bg-[#F3F6FF]",
+      borderClass: "border-[#E1E7FF]",
+      metricBorderClass: "border-[#E6ECFF]",
+      Icon: Megaphone,
+      metrics: [
+        {
+          value: `${autoCampaign.activeCount} / ${autoCampaign.totalCount}`,
+          label: "Currently Active",
+        },
+        {
+          value: String(autoCampaign.customersVisited),
+          label: "Customers visited",
+        },
+        {
+          value: formatCurrency(autoCampaign.approxRevenueGain, currency),
+          label: "Approx. Revenue Gain",
+        },
+      ],
+    },
+    {
+      title: "QR Codes",
+      href: "/qr-code",
+      ctaLabel: qrCodes.activeCount > 0 ? "View More" : "Create your first QR",
+      bgClass: "bg-[#ECFEFC]",
+      borderClass: "border-[#CCFBF1]",
+      metricBorderClass: "border-[#D5FAF4]",
+      Icon: QrCode,
+      metrics: [
+        { value: String(qrCodes.activeCount), label: "Active QR codes" },
+        {
+          value: String(qrCodes.customersCaptured),
+          label: "Customers captured",
+        },
+        {
+          value: formatCurrency(qrCodes.approxRevenue, currency),
+          label: "Approx. Revenue",
+        },
+      ],
+    },
+    {
+      title: "Referral",
+      href: "/referrals",
+      ctaLabel: "View More",
+      bgClass: "bg-[#FFF1F3]",
+      borderClass: "border-[#FFE0E6]",
+      metricBorderClass: "border-[#FFE5EA]",
+      Icon: UserPlus,
+      metrics: [
+        {
+          value: String(referral.potentialCustomers),
+          label: "Potential Customers",
+        },
+        { value: String(referral.newCustomers), label: "New Customers" },
+        {
+          value: formatCurrency(referral.approxRevenue, currency),
+          label: "Approx. Revenue",
+        },
+      ],
+    },
+  ];
+
   return (
     <section className="space-y-4 pt-1">
       <div className="flex items-center gap-2">
@@ -117,7 +198,7 @@ export function ProgramPerformanceGrid() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {PROGRAM_CARDS.map((card) => {
+        {cards.map((card) => {
           const Icon = card.Icon;
           return (
             <div

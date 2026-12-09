@@ -49,15 +49,15 @@ This checklist breaks down all **12 Business Expand sidebar modules**, **Setting
 ## Sprint 3: Dashboard Analytics & Smart Insights
 
 ### Partner 2 — Backend (`apps/api`, `apps/worker`)
-- [ ] **BE-09 (`analytics-kpis`)**: Implement `GET /api/v1/analytics/highlights?day=YESTERDAY|TODAY` using `getBusinessDayWindow` (`Sales`, `Orders`, `Customers`, `Rewards Redeemed`) and `GET /api/v1/analytics/trends?weeks=12`.
-- [ ] **BE-10 (`analytics-benchmarks`)**: Implement `GET /api/v1/analytics/benchmarks` returning 30d valid mobile capture %, 6-month 1st-to-5th visit funnel, 12-month AOV series, and the 6 program summary cards (`Loyalty`, `Campaign`, `Feedback`, `Auto-campaign`, `QR Codes`, `Referral`).
-- [ ] **BE-11 (`smart-insights`)**: Implement `GET /api/v1/smart-insights`, `POST /api/v1/smart-insights/:id/dismiss`, and a worker rule scanner generating capture-rate and lapsed-VIP insights.
-- [ ] **BE-12 (`email-reports`)**: Implement `POST /api/v1/analytics/email-report` dispatching a summary email via BullMQ.
+- [x] **BE-09 (`analytics-kpis`)**: Implement `GET /api/v1/analytics/highlights?day=YESTERDAY|TODAY` using `getBusinessDayWindow` (`Sales`, `Orders`, `Customers`, `Rewards Redeemed`) and `GET /api/v1/analytics/trends?weeks=12`.
+- [x] **BE-10 (`analytics-benchmarks`)**: Implement `GET /api/v1/analytics/benchmarks` returning 30d valid mobile capture %, 6-month 1st-to-5th visit funnel, 12-month AOV series, and the 6 program summary cards (`Loyalty`, `Campaign`, `Feedback`, `Auto-campaign`, `QR Codes`, `Referral`).
+- [x] **BE-11 (`smart-insights`)**: Implement `GET /api/v1/smart-insights`, `POST /api/v1/smart-insights/:id/dismiss`, and a worker rule scanner generating capture-rate and lapsed-VIP insights.
+- [x] **BE-12 (`email-reports`)**: Implement `POST /api/v1/analytics/email-report` dispatching a summary email via BullMQ.
 
 ### Partner 1 — Frontend (`apps/web-merchant`)
-- [ ] **FE-09 (`dashboard-top`)**: Wire **Dashboard** greeting, `Get email report` button, `Yesterday | Today` toggle, 4 KPI cards, Business Hours alert strip, and 12-week `Business Highlights` 4-tab chart.
-- [ ] **FE-10 (`dashboard-lower`)**: Build the 3 benchmark cards (30d capture % with "Industry average is over 80%" badge, 5-visit funnel chart, 12m AOV chart) and the 6-card `See how your programs are performing` grid.
-- [ ] **FE-11 (`smart-insights`)**: Build **Smart Insights** page — categorized insight cards, dismiss action, and direct CTA links to Campaigns/Loyalty.
+- [x] **FE-09 (`dashboard-top`)**: Wire **Dashboard** greeting, `Get email report` button, `Yesterday | Today` toggle, 4 KPI cards, Business Hours alert strip, and 12-week `Business Highlights` 4-tab chart.
+- [x] **FE-10 (`dashboard-lower`)**: Build the 3 benchmark cards (30d capture % with "Industry average is over 80%" badge, 5-visit funnel chart, 12m AOV chart) and the 6-card `See how your programs are performing` grid.
+- [x] **FE-11 (`smart-insights`)**: Build **Smart Insights** page — categorized insight cards, dismiss action, and direct CTA links to Campaigns/Loyalty.
 
 ---
 

@@ -53,6 +53,8 @@ export default function QrCodePage() {
   const [selectedQr, setSelectedQr] = useState<QrCodeDto | null>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>("");
   const [pngDataUrl, setPngDataUrl] = useState<string>("");
+  const [scanBaseUrl, setScanBaseUrl] = useState<string>(API_BASE_URL);
+  const [isDemoMode, setIsDemoMode] = useState(false);
 
   const [label, setLabel] = useState("");
   const [purpose, setPurpose] = useState<QrPurposeDto>("LOYALTY_CHECKIN");
@@ -69,15 +71,23 @@ export default function QrCodePage() {
     [storeSlug]
   );
 
-  const getShortRedirectUrl = useCallback((qr: QrCodeDto) => {
-    return `${API_BASE_URL}/q/${qr.shortCode}`;
-  }, []);
+  const getShortRedirectUrl = useCallback(
+    (qr: QrCodeDto) => {
+      const base = scanBaseUrl.trim().replace(/\/$/, "") || API_BASE_URL;
+      return `${base}/q/${qr.shortCode}`;
+    },
+    [scanBaseUrl]
+  );
 
   const loadQrCodes = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiClient.listQrCodes();
       setQrList(res.data);
+      setIsDemoMode(res.isDemo);
+      if (res.lanIp && API_BASE_URL.includes("localhost")) {
+        setScanBaseUrl(API_BASE_URL.replace("localhost", res.lanIp));
+      }
       setSelectedQr((prev) => prev ?? res.data[0] ?? null);
     } finally {
       setLoading(false);
@@ -95,7 +105,9 @@ export default function QrCodePage() {
       return;
     }
 
-    const target = getDirectCustomerUrl(selectedQr);
+    const target = isDemoMode
+      ? getDirectCustomerUrl(selectedQr)
+      : getShortRedirectUrl(selectedQr);
     let cancelled = false;
 
     async function renderCodes() {
@@ -121,7 +133,7 @@ export default function QrCodePage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedQr, getDirectCustomerUrl]);
+  }, [selectedQr, isDemoMode, getDirectCustomerUrl, getShortRedirectUrl]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -418,6 +430,23 @@ export default function QrCodePage() {
                     </p>
                   </div>
                 </div>
+
+                {!isDemoMode && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                      Mobile Scan Host (same Wi-Fi / Tunnel URL)
+                    </label>
+                    <input
+                      type="text"
+                      value={scanBaseUrl}
+                      onChange={(e) => setScanBaseUrl(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 outline-none focus:border-teal-600"
+                    />
+                    <p className="truncate font-mono text-[10px] text-slate-500">
+                      QR encodes: {getShortRedirectUrl(selectedQr)}
+                    </p>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <button

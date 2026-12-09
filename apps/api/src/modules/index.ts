@@ -1,5 +1,6 @@
 import { SIDEBAR_MODULES } from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
+import { registerAnalyticsRoutes } from "./analytics.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerCustomerRoutes } from "./customers.js";
 import { registerLoyaltyRoutes } from "./loyalty.js";
@@ -7,8 +8,11 @@ import { registerMerchantRoutes } from "./merchants.js";
 import { registerOrderRoutes } from "./orders.js";
 import { registerPublicRoutes } from "./public.js";
 import { registerQrCodeRoutes } from "./qr-code.js";
+import { registerSmartInsightsRoutes } from "./smart-insights.js";
 
 const IMPLEMENTED_SIDEBAR_KEYS = new Set([
+  "dashboard",
+  "smart-insights",
   "customer-insights",
   "add-customers",
   "loyalty",
@@ -27,6 +31,10 @@ export async function registerModuleRoutes(app: FastifyInstance) {
   await registerLoyaltyRoutes(app);
   await registerQrCodeRoutes(app);
   await registerPublicRoutes(app);
+
+  // Sprint 3 modules (BE-09 to BE-12)
+  await registerAnalyticsRoutes(app);
+  await registerSmartInsightsRoutes(app);
 
   // Stub status endpoints for Sprint 3-5 modules
   for (const mod of SIDEBAR_MODULES) {

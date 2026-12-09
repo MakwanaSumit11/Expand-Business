@@ -46,6 +46,21 @@ function toPublicMerchant(
 }
 
 export async function registerPublicRoutes(app: FastifyInstance) {
+  // List available stores for the customer microsite landing portal
+  app.get("/api/v1/public", async () => {
+    const stores = await prisma.merchant.findMany({
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        primaryColor: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    });
+    return { stores };
+  });
+
   // Store metadata for public customer microsite rendering
   app.get("/api/v1/public/:storeSlug", async (request) => {
     const { storeSlug } = request.params as { storeSlug: string };

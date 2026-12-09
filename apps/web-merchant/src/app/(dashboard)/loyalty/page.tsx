@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Coins,
@@ -8,6 +8,7 @@ import {
   Gift,
   Percent,
   Plus,
+  Power,
   Save,
   Smartphone,
   Sparkles,
@@ -17,6 +18,7 @@ import {
   UpsertLoyaltyProgramSchema,
   type CashbackModeDto,
   type CashbackTierDto,
+  type LoyaltyProgramDto,
   type LoyaltyRewardTierDto,
   type LoyaltyTypeDto,
 } from "@business-expand/shared";
@@ -60,13 +62,17 @@ export default function LoyaltyPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [togglingType, setTogglingType] = useState<LoyaltyTypeDto | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
+  const [programsByType, setProgramsByType] = useState<
+    Partial<Record<LoyaltyTypeDto, LoyaltyProgramDto>>
+  >({});
   const [type, setType] = useState<LoyaltyTypeDto>("AMOUNT_SPENT");
-  const [isActive, setIsActive] = useState(true);
+  const [isActive, setIsActive] = useState(false);
   const [cashbackMode, setCashbackMode] = useState<CashbackModeDto>("BASIC");
   const [percent, setPercent] = useState("10");
   const [tiers, setTiers] = useState<CashbackTierDto[]>([
@@ -84,42 +90,154 @@ export default function LoyaltyPage() {
   const [newRewardPoints, setNewRewardPoints] = useState("150");
   const [newRewardDesc, setNewRewardDesc] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const res = await apiClient.getLoyaltyProgram();
-        if (!active) return;
-        const p = res.data;
-        if (!p) return;
-        setType(p.type);
-        setIsActive(p.isActive);
-        setCashbackMode(p.cashbackMode ?? "BASIC");
-        if (p.rulesConfig?.percent !== undefined) {
-          setPercent(String(p.rulesConfig.percent));
-        }
-        if (p.rulesConfig?.tiers?.length) {
-          setTiers(p.rulesConfig.tiers);
-        }
-        if (p.rulesConfig?.spendUnit !== undefined) {
-          setSpendUnit(String(p.rulesConfig.spendUnit));
-        }
-        if (p.rulesConfig?.pointsPerUnit !== undefined) {
-          setPointsPerUnit(String(p.rulesConfig.pointsPerUnit));
-        }
-        if (p.rulesConfig?.pointsPerVisit !== undefined) {
-          setPointsPerVisit(String(p.rulesConfig.pointsPerVisit));
-        }
-        setRewards(p.rewardsCatalog ?? []);
-      } finally {
-        if (active) setLoading(false);
-      }
+  const applyProgramToEditor = useCallback((p: LoyaltyProgramDto) => {
+    setType(p.type);
+    setIsActive(p.isActive);
+    setCashbackMode(p.cashbackMode ?? "BASIC");
+    if (p.rulesConfig?.percent !== undefined) {
+      setPercent(String(p.rulesConfig.percent));
     }
-    void load();
-    return () => {
-      active = false;
-    };
+    if (p.rulesConfig?.tiers?.length) {
+      setTiers(p.rulesConfig.tiers);
+    }
+    if (p.rulesConfig?.spendUnit !== undefined) {
+      setSpendUnit(String(p.rulesConfig.spendUnit));
+    }
+    if (p.rulesConfig?.pointsPerUnit !== undefined) {
+      setPointsPerUnit(String(p.rulesConfig.pointsPerUnit));
+    }
+    if (p.rulesConfig?.pointsPerVisit !== undefined) {
+      setPointsPerVisit(String(p.rulesConfig.pointsPerVisit));
+    }
+    setRewards(p.rewardsCatalog ?? []);
   }, []);
+
+  const loadPrograms = useCallback(
+    async (preferredType?: LoyaltyTypeDto) => {
+      try {
+        const res = await apiClient.getLoyaltyPrograms();
+        const map: Partial<Record<LoyaltyTypeDto, LoyaltyProgramDto>> = {};
+        for (const prog of res.data.programs) {
+          if (!map[prog.type]) {
+            map[prog.type] = prog;
+          }
+        }
+        setProgramsByType(map);
+
+        const target =
+          (preferredType ? map[preferredType] : undefined) ??
+          res.data.program ??
+          res.data.programs[0] ??
+          null;
+
+        if (target) {
+          applyProgramToEditor(target);
+        } else {
+          setIsActive(false);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyProgramToEditor]
+  );
+
+  useEffect(() => {
+    void loadPrograms();
+  }, [loadPrograms]);
+
+  function handleSelectType(nextType: LoyaltyTypeDto) {
+    setType(nextType);
+    setFeedback(null);
+    const saved = programsByType[nextType];
+    if (saved) {
+      applyProgramToEditor(saved);
+    } else {
+      setIsActive(false);
+    }
+  }
+
+  function buildPayloadForType(
+    targetType: LoyaltyTypeDto,
+    targetActive: boolean
+  ) {
+    const existing = programsByType[targetType];
+    const useCurrentEditor = targetType === type;
+
+    const rulesConfig = useCurrentEditor
+      ? {
+          percent: Number(percent) || 10,
+          tiers,
+          spendUnit: Number(spendUnit) || 100,
+          pointsPerUnit: Number(pointsPerUnit) || 10,
+          pointsPerVisit: Number(pointsPerVisit) || 25,
+        }
+      : {
+          percent: existing?.rulesConfig?.percent ?? (Number(percent) || 10),
+          tiers: existing?.rulesConfig?.tiers ?? tiers,
+          spendUnit:
+            existing?.rulesConfig?.spendUnit ?? (Number(spendUnit) || 100),
+          pointsPerUnit:
+            existing?.rulesConfig?.pointsPerUnit ??
+            (Number(pointsPerUnit) || 10),
+          pointsPerVisit:
+            existing?.rulesConfig?.pointsPerVisit ??
+            (Number(pointsPerVisit) || 25),
+        };
+
+    return {
+      type: targetType,
+      cashbackMode:
+        targetType === "CASHBACK"
+          ? useCurrentEditor
+            ? cashbackMode
+            : (existing?.cashbackMode ?? cashbackMode)
+          : null,
+      isActive: targetActive,
+      rulesConfig,
+      rewardsCatalog: useCurrentEditor
+        ? rewards
+        : (existing?.rewardsCatalog ?? []),
+    };
+  }
+
+  async function handleToggleProgram(
+    targetType: LoyaltyTypeDto,
+    nextActive: boolean
+  ) {
+    setFeedback(null);
+    const payload = buildPayloadForType(targetType, nextActive);
+    const parsed = UpsertLoyaltyProgramSchema.safeParse(payload);
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Check loyalty settings.",
+      });
+      return;
+    }
+
+    setTogglingType(targetType);
+    try {
+      await apiClient.saveLoyaltyProgram(parsed.data);
+      await loadPrograms(targetType);
+      const label =
+        LOYALTY_MODES.find((m) => m.type === targetType)?.title ?? targetType;
+      setFeedback({
+        type: "success",
+        text: nextActive
+          ? `${label} activated. Only ${label} is now active.`
+          : `${label} deactivated.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Failed to update program status.",
+      });
+    } finally {
+      setTogglingType(null);
+    }
+  }
 
   function handleAddReward() {
     if (!newRewardTitle.trim()) return;
@@ -191,9 +309,12 @@ export default function LoyaltyPage() {
     setSaving(true);
     try {
       await apiClient.saveLoyaltyProgram(parsed.data);
+      await loadPrograms(type);
       setFeedback({
         type: "success",
-        text: "Loyalty program saved and synced to customer microsite.",
+        text: isActive
+          ? "Loyalty program saved and activated."
+          : "Loyalty program saved (currently paused).",
       });
     } catch (err) {
       setFeedback({
@@ -280,23 +401,33 @@ export default function LoyaltyPage() {
         </div>
       )}
 
-      {/* 3-Column Mode Selector */}
+      {/* 3-Column Mode Selector with Individual Activate/Deactivate Controls */}
       <div className="grid gap-4 md:grid-cols-3">
         {LOYALTY_MODES.map((mode) => {
           const Icon = mode.icon;
           const selected = type === mode.type;
+          const savedProgram = programsByType[mode.type];
+          const modeActive = Boolean(savedProgram?.isActive);
+          const isToggling = togglingType === mode.type;
           return (
-            <button
+            <div
               key={mode.type}
-              type="button"
-              onClick={() => setType(mode.type)}
-              className={`flex flex-col items-start rounded-2xl border p-5 text-left transition-all ${
+              role="button"
+              tabIndex={0}
+              onClick={() => handleSelectType(mode.type)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleSelectType(mode.type);
+                }
+              }}
+              className={`flex cursor-pointer flex-col items-start rounded-2xl border p-5 text-left transition-all ${
                 selected
                   ? "border-teal-600 bg-teal-50/50 ring-2 ring-teal-100"
                   : "border-slate-200 bg-white hover:border-slate-300"
               }`}
             >
-              <div className="flex w-full items-center justify-between">
+              <div className="flex w-full items-center justify-between gap-2">
                 <div
                   className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                     selected
@@ -306,23 +437,62 @@ export default function LoyaltyPage() {
                 >
                   <Icon className="h-5 w-5" />
                 </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    selected
-                      ? "bg-teal-600 text-white"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {mode.badge}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      modeActive
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {modeActive ? "Active" : "Inactive"}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      selected
+                        ? "bg-teal-600 text-white"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {mode.badge}
+                  </span>
+                </div>
               </div>
               <h2 className="mt-4 text-base font-semibold text-slate-900">
                 {mode.title}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              <p className="mt-1 flex-1 text-xs leading-relaxed text-slate-600">
                 {mode.subtitle}
               </p>
-            </button>
+
+              <div
+                className="mt-4 flex w-full items-center justify-between border-t border-slate-100 pt-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="text-[11px] font-medium text-slate-500">
+                  {savedProgram ? "Configured" : "Default rules"}
+                </span>
+                <button
+                  type="button"
+                  disabled={isToggling || saving}
+                  onClick={() =>
+                    void handleToggleProgram(mode.type, !modeActive)
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    modeActive
+                      ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                      : "bg-teal-600 text-white hover:bg-teal-700"
+                  }`}
+                >
+                  <Power className="h-3 w-3" />
+                  {isToggling
+                    ? "Updating..."
+                    : modeActive
+                      ? "Deactivate"
+                      : "Activate"}
+                </button>
+              </div>
+            </div>
           );
         })}
       </div>
