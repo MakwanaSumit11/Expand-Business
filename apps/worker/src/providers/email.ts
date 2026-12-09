@@ -31,7 +31,9 @@ export async function sendEmailMessage(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "notifications@expandbusiness.local",
+      from:
+        process.env.EMAIL_FROM?.trim() ||
+        "Business Expand <onboarding@resend.dev>",
       to: [req.toEmail],
       subject: req.subject || "A quick update for you",
       text: req.body,
