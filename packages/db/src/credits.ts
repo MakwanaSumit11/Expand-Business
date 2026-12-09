@@ -66,16 +66,17 @@ export async function deductCreditsAtomic(
   merchantId: string,
   channel: MessageChannel,
   count: number,
-  reason = "CAMPAIGN_SEND"
+  reason = "CAMPAIGN_SEND",
+  db: typeof prisma = prisma
 ): Promise<{ balance: number; autoRefilled: boolean }> {
   if (count <= 0) {
-    const wallet = await prisma.creditWallet.findUnique({
+    const wallet = await db.creditWallet.findUnique({
       where: { merchantId_channel: { merchantId, channel } },
     });
     return { balance: wallet?.balance ?? 0, autoRefilled: false };
   }
 
-  return prisma.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const wallet = await tx.creditWallet.findUnique({
       where: { merchantId_channel: { merchantId, channel } },
     });
@@ -159,13 +160,14 @@ export async function refillCreditsAtomic(
   merchantId: string,
   channel: MessageChannel,
   amount: number,
-  reason = "MANUAL_REFILL"
+  reason = "MANUAL_REFILL",
+  db: typeof prisma = prisma
 ): Promise<{ balance: number; walletId: string }> {
   if (amount <= 0) {
     throw new Error("Refill amount must be positive");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     await ensureTrialWallets(tx, merchantId);
     const wallet = await tx.creditWallet.update({
       where: { merchantId_channel: { merchantId, channel } },
@@ -189,11 +191,12 @@ export async function refundCreditsAtomic(
   merchantId: string,
   channel: MessageChannel,
   count: number,
-  reason = "REFUND"
+  reason = "REFUND",
+  db: typeof prisma = prisma
 ): Promise<{ balance: number }> {
   if (count <= 0) {
     return { balance: 0 };
   }
-  const result = await refillCreditsAtomic(merchantId, channel, count, reason);
+  const result = await refillCreditsAtomic(merchantId, channel, count, reason, db);
   return { balance: result.balance };
 }

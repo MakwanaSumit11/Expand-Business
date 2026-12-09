@@ -1,10 +1,19 @@
 import type {
   AnalyticsDayDto,
+  AudiencePreviewDto,
   AuthResponseDto,
   AuthUserDto,
+  AutoCampaignDto,
+  AutoRefillSettingsInput,
   BusinessHoursItemDto,
+  CampaignDto,
+  CampaignSegmentFilterInput,
+  CreateCampaignInput,
   CreateCustomerInput,
   CreateQrCodeInput,
+  CreditChannelDto,
+  CreditsSummaryDto,
+  CreditWalletDto,
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
@@ -22,12 +31,17 @@ import type {
   RecordOrderInput,
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
+  RefillCreditsInput,
   RegisterInput,
+  SendWhatsappMessageInput,
   SmartInsightDto,
+  UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
   UpsertLoyaltyProgramInput,
+  WhatsappConversationDto,
+  WhatsappMessageDto,
 } from "@business-expand/shared";
 import { demoStore } from "./demo-store";
 
@@ -376,6 +390,132 @@ export const apiClient = {
       `/api/v1/smart-insights/${encodeURIComponent(id)}/dismiss`,
       { method: "POST" },
       () => demoStore.dismissSmartInsight(id)
+    );
+  },
+
+  async getCredits() {
+    return requestWithFallback<CreditsSummaryDto>(
+      "/api/v1/credits",
+      { method: "GET" },
+      () => demoStore.getCredits()
+    );
+  },
+
+  async refillCredits(input: RefillCreditsInput) {
+    return requestWithFallback<{ wallet: CreditWalletDto; balance: number }>(
+      "/api/v1/credits/refill",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.refillCredits(input)
+    );
+  },
+
+  async updateAutoRefill(input: AutoRefillSettingsInput) {
+    return requestWithFallback<{ wallet: CreditWalletDto }>(
+      "/api/v1/credits/auto-refill",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateAutoRefill(input)
+    );
+  },
+
+  async listCampaigns() {
+    const res = await requestWithFallback<
+      CampaignDto[] | { items: CampaignDto[] }
+    >(
+      "/api/v1/campaigns",
+      { method: "GET" },
+      () => demoStore.listCampaigns()
+    );
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+    return { data: items, isDemo: res.isDemo };
+  },
+
+  async previewCampaignAudience(
+    channel: CreditChannelDto,
+    segmentFilter: CampaignSegmentFilterInput
+  ) {
+    return requestWithFallback<AudiencePreviewDto>(
+      "/api/v1/campaigns/audience-preview",
+      {
+        method: "POST",
+        body: JSON.stringify({ channel, segmentFilter }),
+      },
+      () => demoStore.previewAudience(channel, segmentFilter)
+    );
+  },
+
+  async createCampaign(input: CreateCampaignInput) {
+    return requestWithFallback<{
+      campaign: CampaignDto;
+      queuedCount: number;
+      remainingBalance?: number;
+    }>(
+      "/api/v1/campaigns",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.createCampaign(input)
+    );
+  },
+
+  async listAutoCampaigns() {
+    return requestWithFallback<{
+      items: AutoCampaignDto[];
+      activeCount: number;
+      totalCount: number;
+    }>(
+      "/api/v1/auto-campaigns",
+      { method: "GET" },
+      () => demoStore.listAutoCampaigns()
+    );
+  },
+
+  async updateAutoCampaign(input: UpdateAutoCampaignInput) {
+    return requestWithFallback<{
+      autoCampaign: AutoCampaignDto;
+      activeCount: number;
+    }>(
+      "/api/v1/auto-campaigns",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateAutoCampaign(input)
+    );
+  },
+
+  async listWhatsappConversations() {
+    const res = await requestWithFallback<
+      WhatsappConversationDto[] | { items: WhatsappConversationDto[] }
+    >(
+      "/api/v1/whatsapp-chat/conversations",
+      { method: "GET" },
+      () => demoStore.listWhatsappConversations()
+    );
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+    return { data: items, isDemo: res.isDemo };
+  },
+
+  async getWhatsappMessages(conversationId: string) {
+    return requestWithFallback<{
+      conversation: WhatsappConversationDto;
+      messages: WhatsappMessageDto[];
+    }>(
+      `/api/v1/whatsapp-chat/conversations/${encodeURIComponent(
+        conversationId
+      )}/messages`,
+      { method: "GET" },
+      () => demoStore.getWhatsappMessages(conversationId)
+    );
+  },
+
+  async sendWhatsappMessage(
+    conversationId: string,
+    input: SendWhatsappMessageInput
+  ) {
+    return requestWithFallback<{
+      message: WhatsappMessageDto;
+      remainingBalance: number;
+    }>(
+      `/api/v1/whatsapp-chat/conversations/${encodeURIComponent(
+        conversationId
+      )}/send`,
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.sendWhatsappMessage(conversationId, input)
     );
   },
 };

@@ -539,3 +539,183 @@ export interface EmailReportResponseDto {
   message: string;
 }
 
+// ==========================================
+// CREDITS, CAMPAIGNS, AUTO CAMPAIGNS & WHATSAPP CHAT (SPRINT 4)
+// ==========================================
+
+export const CreditChannelSchema = z.enum([
+  "SMS",
+  "EMAIL",
+  "WHATSAPP_UTILITY",
+  "WHATSAPP_MARKETING",
+]);
+export type CreditChannelDto = z.infer<typeof CreditChannelSchema>;
+
+export const RefillCreditsSchema = z.object({
+  channel: CreditChannelSchema,
+  amount: z.coerce.number().int().min(10, "Minimum refill is 10 credits").max(100000),
+});
+export type RefillCreditsInput = z.infer<typeof RefillCreditsSchema>;
+
+export const AutoRefillSettingsSchema = z.object({
+  channel: CreditChannelSchema,
+  enabled: z.boolean(),
+  minBalance: z.coerce.number().int().min(0).max(50000),
+  refillAmount: z.coerce.number().int().min(50).max(100000),
+});
+export type AutoRefillSettingsInput = z.infer<typeof AutoRefillSettingsSchema>;
+
+export interface CreditWalletDto {
+  id: string;
+  channel: CreditChannelDto;
+  balance: number;
+  autoRefillEnabled: boolean;
+  autoRefillMin: number;
+  autoRefillAmount: number;
+  updatedAt: string;
+}
+
+export interface CreditTransactionItemDto {
+  id: string;
+  walletId: string;
+  channel: CreditChannelDto;
+  delta: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface CreditsSummaryDto {
+  wallets: CreditWalletDto[];
+  recentTransactions: CreditTransactionItemDto[];
+}
+
+export const CampaignSegmentFilterSchema = z.object({
+  lifecycleStages: z.array(LifecycleStageSchema).optional(),
+  tags: z.array(z.string().trim()).optional(),
+  minVisits: z.coerce.number().int().nonnegative().optional(),
+  minTotalSpent: z.coerce.number().nonnegative().optional(),
+  hasValidPhone: z.boolean().optional(),
+});
+export type CampaignSegmentFilterInput = z.infer<typeof CampaignSegmentFilterSchema>;
+
+export const CreateCampaignSchema = z.object({
+  name: z.string().trim().min(2, "Campaign name is required").max(120),
+  channel: CreditChannelSchema,
+  segmentFilter: CampaignSegmentFilterSchema.default({}),
+  templateBody: z.string().trim().min(3, "Message template is required").max(2000),
+  scheduledAt: z.string().datetime().optional().nullable(),
+  sendNow: z.boolean().default(true),
+});
+export type CreateCampaignInput = z.infer<typeof CreateCampaignSchema>;
+
+export type CampaignStatusDto =
+  | "DRAFT"
+  | "SCHEDULED"
+  | "SENDING"
+  | "COMPLETED"
+  | "FAILED";
+
+export interface CampaignDto {
+  id: string;
+  merchantId: string;
+  name: string;
+  channel: CreditChannelDto;
+  segmentFilter: CampaignSegmentFilterInput;
+  templateBody: string;
+  status: CampaignStatusDto;
+  scheduledAt: string | null;
+  sentCount: number;
+  visitedCount: number;
+  approxRevenueGain: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AudiencePreviewDto {
+  totalMatching: number;
+  eligibleForChannel: number;
+  sampleRecipients: Array<{
+    id: string;
+    name: string | null;
+    phone: string;
+    email: string | null;
+    lifecycleStage: LifecycleStageDto;
+  }>;
+}
+
+export const DeliveryStatusWebhookSchema = z.object({
+  messageLogId: z.string().min(1).optional(),
+  providerMsgId: z.string().min(1).optional(),
+  status: z.enum(["QUEUED", "SENT", "DELIVERED", "READ", "FAILED"]),
+  errorMessage: z.string().max(500).optional(),
+});
+export type DeliveryStatusWebhookInput = z.infer<typeof DeliveryStatusWebhookSchema>;
+
+export const AutoCampaignTriggerSchema = z.enum([
+  "WELCOME",
+  "BIRTHDAY",
+  "ANNIVERSARY",
+  "WIN_BACK",
+  "POST_VISIT",
+]);
+export type AutoCampaignTriggerDto = z.infer<typeof AutoCampaignTriggerSchema>;
+
+export const UpdateAutoCampaignSchema = z.object({
+  trigger: AutoCampaignTriggerSchema,
+  channel: CreditChannelSchema.default("WHATSAPP_MARKETING"),
+  isActive: z.boolean(),
+  delayHours: z.coerce.number().int().min(0).max(720).default(0),
+  inactivityDays: z.coerce.number().int().min(7).max(365).optional().nullable(),
+  templateBody: z.string().trim().min(3, "Template message is required").max(2000),
+});
+export type UpdateAutoCampaignInput = z.infer<typeof UpdateAutoCampaignSchema>;
+
+export interface AutoCampaignDto {
+  id: string;
+  merchantId: string;
+  trigger: AutoCampaignTriggerDto;
+  channel: CreditChannelDto;
+  isActive: boolean;
+  delayHours: number;
+  inactivityDays: number | null;
+  templateBody: string;
+  visitedCount: number;
+  approxRevenueGain: number;
+  updatedAt: string;
+}
+
+export const SendWhatsappMessageSchema = z.object({
+  body: z.string().trim().min(1, "Message cannot be empty").max(2000),
+  channel: z
+    .enum(["WHATSAPP_UTILITY", "WHATSAPP_MARKETING"])
+    .default("WHATSAPP_UTILITY"),
+});
+export type SendWhatsappMessageInput = z.infer<typeof SendWhatsappMessageSchema>;
+
+export interface WhatsappMessageDto {
+  id: string;
+  conversationId: string;
+  direction: "INBOUND" | "OUTBOUND";
+  body: string;
+  providerMsgId: string | null;
+  createdAt: string;
+}
+
+export interface WhatsappConversationDto {
+  id: string;
+  merchantId: string;
+  customerId: string;
+  lastMessageAt: string;
+  unreadCount: number;
+  customer: {
+    id: string;
+    name: string | null;
+    phone: string;
+    lifecycleStage: LifecycleStageDto;
+    pointsBalance: number;
+    visitCount: number;
+  };
+  lastMessage?: WhatsappMessageDto | null;
+}
+
+

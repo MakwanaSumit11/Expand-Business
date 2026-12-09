@@ -64,17 +64,17 @@ This checklist breaks down all **12 Business Expand sidebar modules**, **Setting
 ## Sprint 4: Credits Wallet, Campaigns, Auto Campaigns & WhatsApp Chat
 
 ### Partner 2 — Backend (`apps/api`, `apps/worker`)
-- [ ] **BE-13 (`credits`)**: Implement `GET /api/v1/credits`, `POST /api/v1/credits/refill`, `PUT /api/v1/credits/auto-refill`, and atomic credit deduction/refund helper for all 4 buckets (`SMS`, `Email`, `Whatsapp Utility`, `Whatsapp Marketing`).
-- [ ] **BE-14 (`worker-providers`)**: Build provider adapters in `apps/worker/src/providers/` (Meta WhatsApp Cloud API, SMS, Email) + mock/sandbox mode for local dev.
-- [ ] **BE-15 (`campaigns`)**: Implement `GET/POST /api/v1/campaigns`, segment audience resolver, BullMQ batch dispatch job, delivery status webhook, and 7-day visit/revenue attribution.
-- [ ] **BE-16 (`auto-campaigns`)**: Implement `GET/PUT /api/v1/auto-campaigns` for the 5 lifecycle triggers (`WELCOME`, `BIRTHDAY`, `ANNIVERSARY`, `WIN_BACK`, `POST_VISIT`) + event hooks & daily cron job.
-- [ ] **BE-17 (`whatsapp-chat`)**: Implement `GET /api/v1/whatsapp-chat/conversations`, `GET .../messages`, `POST .../send`, and Meta inbound webhook handler (`POST /api/v1/webhooks/whatsapp`).
+- [x] **BE-13 (`credits`)**: Implement `GET /api/v1/credits`, `POST /api/v1/credits/refill`, `PUT /api/v1/credits/auto-refill`, and atomic credit deduction/refund helper for all 4 buckets (`SMS`, `Email`, `Whatsapp Utility`, `Whatsapp Marketing`).
+- [x] **BE-14 (`worker-providers`)**: Build provider adapters in `apps/worker/src/providers/` (Meta WhatsApp Cloud API, SMS, Email) + mock/sandbox mode for local dev.
+- [x] **BE-15 (`campaigns`)**: Implement `GET/POST /api/v1/campaigns`, segment audience resolver, BullMQ batch dispatch job, delivery status webhook, and 7-day visit/revenue attribution.
+- [x] **BE-16 (`auto-campaigns`)**: Implement `GET/PUT /api/v1/auto-campaigns` for the 5 lifecycle triggers (`WELCOME`, `BIRTHDAY`, `ANNIVERSARY`, `WIN_BACK`, `POST_VISIT`) + event hooks & daily cron job.
+- [x] **BE-17 (`whatsapp-chat`)**: Implement `GET /api/v1/whatsapp-chat/conversations`, `GET .../messages`, `POST .../send`, and Meta inbound webhook handler (`POST /api/v1/webhooks/whatsapp`).
 
 ### Partner 1 — Frontend (`apps/web-merchant`)
-- [ ] **FE-12 (`credits-ui`)**: Wire the Dashboard **Your Credits Balance** 4-card widget + **Refill Credits** and **Auto Refill Credits** modals.
-- [ ] **FE-13 (`campaigns`)**: Build **Campaigns** page — campaign performance list, multi-step creator (channel -> audience segment -> message template with live phone preview -> schedule/send).
-- [ ] **FE-14 (`auto-campaigns`)**: Build **Auto Campaigns** page — 5 lifecycle cards with active count (`X / 5 Currently Active`), toggle switch, delay/inactivity settings, and template editor.
-- [ ] **FE-15 (`whatsapp-chat`)**: Build **Whatsapp Chat** page — two-column inbox (conversation list + live chat thread + template quick-reply picker).
+- [x] **FE-12 (`credits-ui`)**: Wire the Dashboard **Your Credits Balance** 4-card widget + **Refill Credits** and **Auto Refill Credits** modals.
+- [x] **FE-13 (`campaigns`)**: Build **Campaigns** page — campaign performance list, multi-step creator (channel -> audience segment -> message template with live phone preview -> schedule/send).
+- [x] **FE-14 (`auto-campaigns`)**: Build **Auto Campaigns** page — 5 lifecycle cards with active count (`X / 5 Currently Active`), toggle switch, delay/inactivity settings, and template editor.
+- [x] **FE-15 (`whatsapp-chat`)**: Build **Whatsapp Chat** page — two-column inbox (conversation list + live chat thread + template quick-reply picker).
 
 ---
 

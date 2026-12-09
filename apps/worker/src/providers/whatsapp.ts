@@ -1,0 +1,64 @@
+import crypto from "node:crypto";
+import type { ProviderSendRequest, ProviderSendResult } from "./types.js";
+
+/**
+ * Sends a WhatsApp message using Meta Cloud API when WHATSAPP_ACCESS_TOKEN and
+ * WHATSAPP_PHONE_NUMBER_ID are set; otherwise simulates delivery in sandbox mode.
+ */
+export async function sendWhatsappMessage(
+  req: ProviderSendRequest
+): Promise<ProviderSendResult> {
+  if (!req.toPhone) {
+    return {
+      success: false,
+      sandbox: true,
+      providerMsgId: "",
+      errorMessage: "Customer phone number is missing",
+    };
+  }
+
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+
+  if (!token || !phoneNumberId) {
+    const mockId = `wamid.sandbox_${crypto.randomBytes(6).toString("hex")}`;
+    console.log(
+      `[provider:whatsapp:sandbox] (${req.channel}) to=${req.toPhone} msgId=${mockId}`
+    );
+    return { success: true, sandbox: true, providerMsgId: mockId };
+  }
+
+  const cleanTo = req.toPhone.replace(/[^\d]/g, "");
+  const res = await fetch(
+    `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: cleanTo,
+        type: "text",
+        text: { preview_url: false, body: req.body },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    return {
+      success: false,
+      sandbox: false,
+      providerMsgId: "",
+      errorMessage: `Meta WhatsApp API error (${res.status}): ${text.slice(0, 180)}`,
+    };
+  }
+
+  const data = (await res.json()) as { messages?: Array<{ id?: string }> };
+  const providerMsgId =
+    data.messages?.[0]?.id ?? `wamid_${crypto.randomBytes(6).toString("hex")}`;
+  return { success: true, sandbox: false, providerMsgId };
+}

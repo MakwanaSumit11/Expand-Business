@@ -1,10 +1,19 @@
 import type {
   AnalyticsDayDto,
+  AudiencePreviewDto,
   AuthResponseDto,
   AuthUserDto,
+  AutoCampaignDto,
+  AutoRefillSettingsInput,
   BusinessHoursItemDto,
+  CampaignDto,
+  CampaignSegmentFilterInput,
+  CreateCampaignInput,
   CreateCustomerInput,
   CreateQrCodeInput,
+  CreditChannelDto,
+  CreditsSummaryDto,
+  CreditWalletDto,
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
@@ -23,15 +32,25 @@ import type {
   RecordOrderInput,
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
+  RefillCreditsInput,
   RegisterInput,
+  SendWhatsappMessageInput,
   SmartInsightDto,
+  UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
   UpdateMerchantInput,
   UpdateProfileInput,
   UpsertLoyaltyProgramInput,
+  WhatsappConversationDto,
+  WhatsappMessageDto,
 } from "@business-expand/shared";
 
 const STORAGE_KEY = "eb_demo_state_v1";
+
+interface DemoWhatsappThread {
+  conversation: WhatsappConversationDto;
+  messages: WhatsappMessageDto[];
+}
 
 interface DemoState {
   user: AuthUserDto;
@@ -40,6 +59,10 @@ interface DemoState {
   loyaltyProgram: LoyaltyProgramDto;
   qrCodes: QrCodeDto[];
   dismissedInsightIds?: string[];
+  creditWallets?: CreditWalletDto[];
+  campaigns?: CampaignDto[];
+  autoCampaigns?: AutoCampaignDto[];
+  whatsappThreads?: DemoWhatsappThread[];
 }
 
 function defaultBusinessHours(): BusinessHoursItemDto[] {
@@ -304,25 +327,213 @@ function createInitialState(): DemoState {
   };
 }
 
+function defaultCreditWallets(): CreditWalletDto[] {
+  const now = new Date().toISOString();
+  const channels: CreditChannelDto[] = [
+    "SMS",
+    "EMAIL",
+    "WHATSAPP_UTILITY",
+    "WHATSAPP_MARKETING",
+  ];
+  return channels.map((ch, idx) => ({
+    id: `cw_demo_${idx + 1}`,
+    channel: ch,
+    balance: 100,
+    autoRefillEnabled: false,
+    autoRefillMin: 25,
+    autoRefillAmount: 500,
+    updatedAt: now,
+  }));
+}
+
+function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "ac_welcome",
+      merchantId,
+      trigger: "WELCOME",
+      channel: "WHATSAPP_MARKETING",
+      isActive: true,
+      delayHours: 0,
+      inactivityDays: null,
+      templateBody:
+        "Welcome to {{store}}, {{name}}! You've unlocked rewards with your first visit. Show your phone number next time to earn more points!",
+      visitedCount: 3,
+      approxRevenueGain: 1650,
+      updatedAt: now,
+    },
+    {
+      id: "ac_birthday",
+      merchantId,
+      trigger: "BIRTHDAY",
+      channel: "WHATSAPP_MARKETING",
+      isActive: false,
+      delayHours: 0,
+      inactivityDays: null,
+      templateBody:
+        "Happy Birthday {{name}}! Celebrate with us at {{store}} and enjoy a special birthday treat on your next visit.",
+      visitedCount: 0,
+      approxRevenueGain: 0,
+      updatedAt: now,
+    },
+    {
+      id: "ac_anniversary",
+      merchantId,
+      trigger: "ANNIVERSARY",
+      channel: "WHATSAPP_MARKETING",
+      isActive: false,
+      delayHours: 0,
+      inactivityDays: null,
+      templateBody:
+        "Happy Anniversary {{name}}! Your {{points}} loyalty points are waiting at {{store}}.",
+      visitedCount: 0,
+      approxRevenueGain: 0,
+      updatedAt: now,
+    },
+    {
+      id: "ac_win_back",
+      merchantId,
+      trigger: "WIN_BACK",
+      channel: "WHATSAPP_MARKETING",
+      isActive: false,
+      delayHours: 0,
+      inactivityDays: 45,
+      templateBody:
+        "We miss you at {{store}}, {{name}}! Drop by this week and earn double loyalty points on your order.",
+      visitedCount: 0,
+      approxRevenueGain: 0,
+      updatedAt: now,
+    },
+    {
+      id: "ac_post_visit",
+      merchantId,
+      trigger: "POST_VISIT",
+      channel: "WHATSAPP_UTILITY",
+      isActive: true,
+      delayHours: 2,
+      inactivityDays: null,
+      templateBody:
+        "Thanks for visiting {{store}}, {{name}}! Your current balance is {{points}} pts.",
+      visitedCount: 5,
+      approxRevenueGain: 2800,
+      updatedAt: now,
+    },
+  ];
+}
+
+function defaultWhatsappThreads(
+  merchantId: string,
+  customers: CustomerDetailDto[]
+): DemoWhatsappThread[] {
+  const c1 = customers[0];
+  const c2 = customers[1];
+  const threads: DemoWhatsappThread[] = [];
+
+  if (c1) {
+    const m1: WhatsappMessageDto = {
+      id: "wm_demo_1",
+      conversationId: "conv_demo_1",
+      direction: "OUTBOUND",
+      body: "Thanks for visiting Brew & Bean Roastery, Priya! You earned 72 points today.",
+      providerMsgId: "wamid.demo_1",
+      createdAt: daysAgoIso(2),
+    };
+    const m2: WhatsappMessageDto = {
+      id: "wm_demo_2",
+      conversationId: "conv_demo_1",
+      direction: "INBOUND",
+      body: "Awesome! Can I redeem my free cold brew tomorrow morning?",
+      providerMsgId: "wamid.demo_2",
+      createdAt: daysAgoIso(1),
+    };
+    threads.push({
+      conversation: {
+        id: "conv_demo_1",
+        merchantId,
+        customerId: c1.id,
+        lastMessageAt: m2.createdAt,
+        unreadCount: 1,
+        customer: {
+          id: c1.id,
+          name: c1.name,
+          phone: c1.phone,
+          lifecycleStage: c1.lifecycleStage,
+          pointsBalance: c1.pointsBalance,
+          visitCount: c1.visitCount,
+        },
+        lastMessage: m2,
+      },
+      messages: [m1, m2],
+    });
+  }
+
+  if (c2) {
+    const m3: WhatsappMessageDto = {
+      id: "wm_demo_3",
+      conversationId: "conv_demo_2",
+      direction: "INBOUND",
+      body: "Hi, do you have weekend coffee beans in stock?",
+      providerMsgId: "wamid.demo_3",
+      createdAt: daysAgoIso(3),
+    };
+    threads.push({
+      conversation: {
+        id: "conv_demo_2",
+        merchantId,
+        customerId: c2.id,
+        lastMessageAt: m3.createdAt,
+        unreadCount: 0,
+        customer: {
+          id: c2.id,
+          name: c2.name,
+          phone: c2.phone,
+          lifecycleStage: c2.lifecycleStage,
+          pointsBalance: c2.pointsBalance,
+          visitCount: c2.visitCount,
+        },
+        lastMessage: m3,
+      },
+      messages: [m3],
+    });
+  }
+
+  return threads;
+}
+
 function loadState(): DemoState {
   if (typeof window === "undefined") return createInitialState();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const initial = createInitialState();
+      initial.creditWallets = defaultCreditWallets();
+      initial.autoCampaigns = defaultAutoCampaigns(initial.merchant.id);
+      initial.campaigns = [];
+      initial.whatsappThreads = defaultWhatsappThreads(
+        initial.merchant.id,
+        initial.customers
+      );
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<DemoState>;
     const fallback = createInitialState();
+    const merchantId = parsed.merchant?.id ?? fallback.merchant.id;
+    const customers = parsed.customers ?? fallback.customers;
     return {
       user: parsed.user ?? fallback.user,
       merchant: parsed.merchant ?? fallback.merchant,
-      customers: parsed.customers ?? fallback.customers,
+      customers,
       loyaltyProgram:
-        parsed.loyaltyProgram ??
-        defaultLoyaltyProgram(parsed.merchant?.id ?? fallback.merchant.id),
+        parsed.loyaltyProgram ?? defaultLoyaltyProgram(merchantId),
       qrCodes: parsed.qrCodes ?? defaultQrCodes(),
+      dismissedInsightIds: parsed.dismissedInsightIds ?? [],
+      creditWallets: parsed.creditWallets ?? defaultCreditWallets(),
+      campaigns: parsed.campaigns ?? [],
+      autoCampaigns: parsed.autoCampaigns ?? defaultAutoCampaigns(merchantId),
+      whatsappThreads:
+        parsed.whatsappThreads ?? defaultWhatsappThreads(merchantId, customers),
     };
   } catch {
     return createInitialState();
@@ -1120,5 +1331,270 @@ export const demoStore = {
       recipientEmail: state.user.email,
       message: `Summary report queued for ${state.user.email}.`,
     };
+  },
+
+  getCredits(): CreditsSummaryDto {
+    const state = loadState();
+    const wallets = state.creditWallets ?? defaultCreditWallets();
+    return {
+      wallets,
+      recentTransactions: [],
+    };
+  },
+
+  refillCredits(input: RefillCreditsInput): { wallet: CreditWalletDto; balance: number } {
+    const state = loadState();
+    const wallets = state.creditWallets ?? defaultCreditWallets();
+    const updated = wallets.map((w) =>
+      w.channel === input.channel
+        ? {
+            ...w,
+            balance: w.balance + input.amount,
+            updatedAt: new Date().toISOString(),
+          }
+        : w
+    );
+    state.creditWallets = updated;
+    saveState(state);
+    const wallet = updated.find((w) => w.channel === input.channel)!;
+    return { wallet, balance: wallet.balance };
+  },
+
+  updateAutoRefill(input: AutoRefillSettingsInput): { wallet: CreditWalletDto } {
+    const state = loadState();
+    const wallets = state.creditWallets ?? defaultCreditWallets();
+    const updated = wallets.map((w) =>
+      w.channel === input.channel
+        ? {
+            ...w,
+            autoRefillEnabled: input.enabled,
+            autoRefillMin: input.minBalance,
+            autoRefillAmount: input.refillAmount,
+            updatedAt: new Date().toISOString(),
+          }
+        : w
+    );
+    state.creditWallets = updated;
+    saveState(state);
+    return { wallet: updated.find((w) => w.channel === input.channel)! };
+  },
+
+  listCampaigns(): CampaignDto[] {
+    return loadState().campaigns ?? [];
+  },
+
+  previewAudience(
+    channel: CreditChannelDto,
+    filter: CampaignSegmentFilterInput
+  ): AudiencePreviewDto {
+    const state = loadState();
+    const matching = state.customers.filter((c) => {
+      if (
+        filter.lifecycleStages?.length &&
+        !filter.lifecycleStages.includes(c.lifecycleStage)
+      ) {
+        return false;
+      }
+      if (filter.minVisits !== undefined && c.visitCount < filter.minVisits) {
+        return false;
+      }
+      if (
+        filter.minTotalSpent !== undefined &&
+        c.totalSpent < filter.minTotalSpent
+      ) {
+        return false;
+      }
+      if (
+        filter.tags?.length &&
+        !filter.tags.some((t) => c.tags.includes(t))
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const eligible = matching.filter((c) =>
+      channel === "EMAIL" ? Boolean(c.email) : c.isPhoneValid
+    );
+
+    return {
+      totalMatching: matching.length,
+      eligibleForChannel: eligible.length,
+      sampleRecipients: eligible.slice(0, 5).map((c) => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        email: c.email,
+        lifecycleStage: c.lifecycleStage,
+      })),
+    };
+  },
+
+  createCampaign(input: CreateCampaignInput): {
+    campaign: CampaignDto;
+    queuedCount: number;
+    remainingBalance: number;
+  } {
+    const state = loadState();
+    const preview = this.previewAudience(input.channel, input.segmentFilter);
+    const wallets = state.creditWallets ?? defaultCreditWallets();
+    const wallet = wallets.find((w) => w.channel === input.channel)!;
+
+    if (wallet.balance < preview.eligibleForChannel) {
+      throw new Error(
+        `Insufficient ${input.channel} credits: need ${preview.eligibleForChannel}, have ${wallet.balance}`
+      );
+    }
+
+    wallet.balance -= preview.eligibleForChannel;
+    state.creditWallets = wallets;
+
+    const now = new Date().toISOString();
+    const campaign: CampaignDto = {
+      id: `camp_${Date.now()}`,
+      merchantId: state.merchant.id,
+      name: input.name,
+      channel: input.channel,
+      segmentFilter: input.segmentFilter,
+      templateBody: input.templateBody,
+      status: input.sendNow ? "COMPLETED" : "SCHEDULED",
+      scheduledAt: input.scheduledAt ?? null,
+      sentCount: preview.eligibleForChannel,
+      visitedCount: 0,
+      approxRevenueGain: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    state.campaigns = [campaign, ...(state.campaigns ?? [])];
+    saveState(state);
+
+    return {
+      campaign,
+      queuedCount: preview.eligibleForChannel,
+      remainingBalance: wallet.balance,
+    };
+  },
+
+  listAutoCampaigns(): {
+    items: AutoCampaignDto[];
+    activeCount: number;
+    totalCount: number;
+  } {
+    const state = loadState();
+    const items =
+      state.autoCampaigns ?? defaultAutoCampaigns(state.merchant.id);
+    return {
+      items,
+      activeCount: items.filter((i) => i.isActive).length,
+      totalCount: 5,
+    };
+  },
+
+  updateAutoCampaign(input: UpdateAutoCampaignInput): {
+    autoCampaign: AutoCampaignDto;
+    activeCount: number;
+  } {
+    const state = loadState();
+    const items =
+      state.autoCampaigns ?? defaultAutoCampaigns(state.merchant.id);
+    const now = new Date().toISOString();
+    const updated = items.map((item) =>
+      item.trigger === input.trigger
+        ? {
+            ...item,
+            channel: input.channel,
+            isActive: input.isActive,
+            delayHours: input.delayHours,
+            inactivityDays:
+              input.trigger === "WIN_BACK"
+                ? (input.inactivityDays ?? 45)
+                : null,
+            templateBody: input.templateBody,
+            updatedAt: now,
+          }
+        : item
+    );
+    state.autoCampaigns = updated;
+    saveState(state);
+    return {
+      autoCampaign: updated.find((i) => i.trigger === input.trigger)!,
+      activeCount: updated.filter((i) => i.isActive).length,
+    };
+  },
+
+  listWhatsappConversations(): WhatsappConversationDto[] {
+    const state = loadState();
+    const threads =
+      state.whatsappThreads ??
+      defaultWhatsappThreads(state.merchant.id, state.customers);
+    return threads
+      .map((t) => t.conversation)
+      .sort(
+        (a, b) =>
+          new Date(b.lastMessageAt).getTime() -
+          new Date(a.lastMessageAt).getTime()
+      );
+  },
+
+  getWhatsappMessages(conversationId: string): {
+    conversation: WhatsappConversationDto;
+    messages: WhatsappMessageDto[];
+  } {
+    const state = loadState();
+    const threads =
+      state.whatsappThreads ??
+      defaultWhatsappThreads(state.merchant.id, state.customers);
+    const found = threads.find((t) => t.conversation.id === conversationId);
+    if (!found) {
+      throw new Error("Conversation not found");
+    }
+    found.conversation.unreadCount = 0;
+    state.whatsappThreads = threads;
+    saveState(state);
+    return {
+      conversation: found.conversation,
+      messages: found.messages,
+    };
+  },
+
+  sendWhatsappMessage(
+    conversationId: string,
+    input: SendWhatsappMessageInput
+  ): { message: WhatsappMessageDto; remainingBalance: number } {
+    const state = loadState();
+    const threads =
+      state.whatsappThreads ??
+      defaultWhatsappThreads(state.merchant.id, state.customers);
+    const found = threads.find((t) => t.conversation.id === conversationId);
+    if (!found) {
+      throw new Error("Conversation not found");
+    }
+
+    const wallets = state.creditWallets ?? defaultCreditWallets();
+    const wallet = wallets.find((w) => w.channel === input.channel)!;
+    if (wallet.balance < 1) {
+      throw new Error(`Insufficient ${input.channel} credits`);
+    }
+    wallet.balance -= 1;
+
+    const now = new Date().toISOString();
+    const msg: WhatsappMessageDto = {
+      id: `wm_${Date.now()}`,
+      conversationId,
+      direction: "OUTBOUND",
+      body: input.body,
+      providerMsgId: `wamid.demo_${Date.now()}`,
+      createdAt: now,
+    };
+    found.messages.push(msg);
+    found.conversation.lastMessageAt = now;
+    found.conversation.lastMessage = msg;
+
+    state.creditWallets = wallets;
+    state.whatsappThreads = threads;
+    saveState(state);
+
+    return { message: msg, remainingBalance: wallet.balance };
   },
 };

@@ -8,6 +8,8 @@ import {
   type Order,
 } from "@business-expand/db";
 import { normalizePhone, type RecordOrderInput } from "@business-expand/shared";
+import { triggerAutoCampaignEvent } from "./auto-campaign.service.js";
+import { attributeOrderToRecentCampaign } from "./campaign.service.js";
 
 export interface CustomerWithHistory extends Customer {
   orders: Order[];
@@ -66,7 +68,9 @@ export async function recordOrderForMerchant(
     }
   }
 
-  return prisma.$transaction(async (tx) => {
+  let isNewCustomer = false;
+
+  const result = await prisma.$transaction(async (tx) => {
     let customer = await tx.customer.findUnique({
       where: { merchantId_phone: { merchantId, phone } },
     });
@@ -74,6 +78,7 @@ export async function recordOrderForMerchant(
     const lifetimeBefore = customer?.totalSpent ?? 0;
 
     if (!customer) {
+      isNewCustomer = true;
       customer = await tx.customer.create({
         data: {
           merchantId,
@@ -184,4 +189,31 @@ export async function recordOrderForMerchant(
       loyaltyEarned,
     };
   });
+
+  // Sprint 4: 7-day campaign attribution + WELCOME / POST_VISIT auto-campaigns
+  try {
+    await attributeOrderToRecentCampaign(
+      merchantId,
+      result.customer.id,
+      result.order.id,
+      input.amount,
+      orderedAt
+    );
+    if (isNewCustomer) {
+      await triggerAutoCampaignEvent({
+        merchantId,
+        customerId: result.customer.id,
+        trigger: "WELCOME",
+      });
+    }
+    await triggerAutoCampaignEvent({
+      merchantId,
+      customerId: result.customer.id,
+      trigger: "POST_VISIT",
+    });
+  } catch {
+    // Non-blocking post-order side effects
+  }
+
+  return result;
 }
