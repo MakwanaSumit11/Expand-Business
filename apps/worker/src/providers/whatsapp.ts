@@ -29,6 +29,55 @@ export async function sendWhatsappMessage(
   }
 
   const cleanTo = req.toPhone.replace(/[^\d]/g, "");
+  const templateName = process.env.WHATSAPP_TEMPLATE_NAME?.trim();
+  const templateLang = process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "en";
+
+  const sanitizeParam = (value: string) =>
+    value
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/ {5,}/g, "    ")
+      .trim()
+      .slice(0, 1000) || "-";
+
+  const payload =
+    req.useTemplate && templateName
+      ? {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: cleanTo,
+          type: "template",
+          template: {
+            name: templateName,
+            language: { code: templateLang },
+            components: [
+              {
+                type: "body",
+                parameters: [
+                  {
+                    type: "text",
+                    text: sanitizeParam(req.customerName?.trim() || "there"),
+                  },
+                  {
+                    type: "text",
+                    text: sanitizeParam(req.storeName?.trim() || "our store"),
+                  },
+                  {
+                    type: "text",
+                    text: sanitizeParam(req.body),
+                  },
+                ],
+              },
+            ],
+          },
+        }
+      : {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: cleanTo,
+          type: "text",
+          text: { preview_url: false, body: req.body },
+        };
+
   const res = await fetch(
     `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
     {
@@ -37,13 +86,7 @@ export async function sendWhatsappMessage(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: cleanTo,
-        type: "text",
-        text: { preview_url: false, body: req.body },
-      }),
+      body: JSON.stringify(payload),
     }
   );
 

@@ -52,6 +52,7 @@ model Merchant {
   referrals             Referral[]
   whatsappConversations WhatsappConversation[]
   creditWallets         CreditWallet[]
+  creditPaymentOrders   CreditPaymentOrder[]
   smartInsights         SmartInsight[]
 }
 
@@ -387,8 +388,33 @@ model CreditTransaction {
   walletId  String
   wallet    CreditWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
   delta     Int
-  reason    String // TRIAL_GRANT | CAMPAIGN_SEND | AUTO_REFILL | MANUAL_REFILL | REFUND
+  reason    String // TRIAL_GRANT | CAMPAIGN_SEND | AUTO_REFILL | MANUAL_REFILL | RAZORPAY_TOPUP | REFUND
   createdAt DateTime     @default(now())
+}
+
+enum PaymentOrderStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+model CreditPaymentOrder {
+  id                String             @id @default(cuid())
+  merchantId        String
+  merchant          Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  channel           MessageChannel
+  creditsAmount     Int
+  amountPaise       Int
+  currency          String             @default("INR")
+  razorpayOrderId   String             @unique
+  razorpayPaymentId String?            @unique
+  razorpaySignature String?
+  status            PaymentOrderStatus @default(CREATED)
+  paidAt            DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([merchantId, createdAt])
 }
 
 model SmartInsight {

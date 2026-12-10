@@ -170,12 +170,33 @@ export default function QrCodePage() {
   }
 
   async function copyLink(id: string, text: string) {
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = text;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.left = "-9999px";
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      // Ignore clipboard failure
     }
   }
 

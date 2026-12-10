@@ -146,6 +146,7 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
       const queuedRecipients: Array<{
         messageLogId: string;
         customerId: string;
+        customerName?: string | null;
         toPhone?: string | null;
         toEmail?: string | null;
         body: string;
@@ -164,6 +165,7 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
         queuedRecipients.push({
           messageLogId: log.id,
           customerId: customer.id,
+          customerName: customer.name,
           toPhone: customer.phone,
           toEmail: customer.email,
           body: renderMessageTemplate(body.templateBody, {

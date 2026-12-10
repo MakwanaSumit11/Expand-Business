@@ -159,6 +159,68 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
     }
   );
 
+  // BE-17: Start or open a WhatsApp conversation for any customer (cold outreach)
+  app.post(
+    "/api/v1/whatsapp-chat/conversations",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const { customerId } = request.body as { customerId?: string };
+      if (!customerId?.trim()) {
+        throw new BadRequestError("customerId is required");
+      }
+
+      const merchantId = request.auth.merchantId;
+      const customer = await prisma.customer.findFirst({
+        where: { id: customerId.trim(), merchantId },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          lifecycleStage: true,
+          pointsBalance: true,
+          visitCount: true,
+        },
+      });
+      if (!customer) {
+        throw new NotFoundError("Customer not found");
+      }
+
+      const conversation = await prisma.whatsappConversation.upsert({
+        where: {
+          merchantId_customerId: { merchantId, customerId: customer.id },
+        },
+        create: {
+          merchantId,
+          customerId: customer.id,
+          lastMessageAt: new Date(),
+          unreadCount: 0,
+        },
+        update: {},
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              lifecycleStage: true,
+              pointsBalance: true,
+              visitCount: true,
+            },
+          },
+          messages: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+        },
+      });
+
+      return reply.status(200).send({
+        ...conversation,
+        lastMessage: conversation.messages[0] ?? null,
+      });
+    }
+  );
+
   // BE-17: Send outbound WhatsApp message (deducts 1 credit atomically)
   app.post(
     "/api/v1/whatsapp-chat/conversations/:id/send",
@@ -171,12 +233,25 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
       const conversation = await prisma.whatsappConversation.findFirst({
         where: { id, merchantId },
         include: {
-          customer: { select: { id: true, phone: true } },
+          customer: { select: { id: true, name: true, phone: true } },
+          merchant: { select: { name: true } },
         },
       });
       if (!conversation) {
         throw new NotFoundError("Conversation not found");
       }
+
+      const recentInbound =
+        typeof prisma.whatsappMessage.findFirst === "function"
+          ? await prisma.whatsappMessage.findFirst({
+              where: {
+                conversationId: conversation.id,
+                direction: "INBOUND",
+                createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+              },
+              select: { id: true },
+            })
+          : null;
 
       const deduction = await deductCreditsAtomic(
         merchantId,
@@ -208,6 +283,9 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
         channel: body.channel,
         toPhone: conversation.customer.phone,
         body: body.body,
+        useTemplate: !recentInbound,
+        customerName: conversation.customer.name,
+        storeName: conversation.merchant?.name,
       });
 
       return reply.status(201).send({

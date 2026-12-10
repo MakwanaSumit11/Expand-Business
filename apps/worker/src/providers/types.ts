@@ -6,6 +6,9 @@ export interface ProviderSendRequest {
   toEmail?: string | null;
   subject?: string;
   body: string;
+  useTemplate?: boolean;
+  customerName?: string | null;
+  storeName?: string;
 }
 
 export interface ProviderSendResult {

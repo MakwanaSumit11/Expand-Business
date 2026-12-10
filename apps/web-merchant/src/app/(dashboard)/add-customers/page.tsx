@@ -151,6 +151,11 @@ export default function AddCustomersPage() {
   // POS webhook state
   const [showKey, setShowKey] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [posTesting, setPosTesting] = useState(false);
+  const [posTestResult, setPosTestResult] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [redeemOpen, setRedeemOpen] = useState(false);
 
   const posApiKey = merchant?.posApiKey ?? "eb_pos_key_pending";
@@ -168,12 +173,76 @@ export default function AddCustomersPage() {
   );
 
   async function copyText(key: string, text: string) {
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = text;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.left = "-9999px";
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopiedField(key);
       setTimeout(() => setCopiedField(null), 2000);
-    } catch {
-      // Clipboard unsupported
+    }
+  }
+
+  async function handleSendTestPosWebhook() {
+    setPosTestResult(null);
+    setPosTesting(true);
+    try {
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-pos-api-key": posApiKey,
+        },
+        body: JSON.stringify({
+          externalPosId: `POS-TEST-${Date.now()}`,
+          phone: "+919876543210",
+          customerName: "POS Test Guest",
+          amount: 750,
+          orderedAt: new Date().toISOString(),
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        loyaltyEarned?: { pointsDelta?: number; cashbackDelta?: number } | null;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      const pts = data.loyaltyEarned?.pointsDelta ?? 0;
+      const cb = data.loyaltyEarned?.cashbackDelta ?? 0;
+      setPosTestResult({
+        type: "success",
+        text: `Test POS bill (750) ingested!${
+          pts > 0 ? ` +${pts} pts credited.` : cb > 0 ? ` +${cb} cashback credited.` : ""
+        } Check Customer Insights.`,
+      });
+    } catch (err) {
+      setPosTestResult({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to send test POS bill.",
+      });
+    } finally {
+      setPosTesting(false);
     }
   }
 
@@ -804,6 +873,38 @@ export default function AddCustomersPage() {
               {samplePayload}
             </pre>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Test Live POS Webhook
+              </p>
+              <p className="text-xs text-slate-500">
+                Simulate a POS bill using your auto-generated{" "}
+                <code>x-pos-api-key</code> above—no external POS hardware needed.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={posTesting}
+              onClick={() => void handleSendTestPosWebhook()}
+              className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+            >
+              {posTesting ? "Sending..." : "Send Test POS Bill (₹750)"}
+            </button>
+          </div>
+
+          {posTestResult && (
+            <div
+              className={`rounded-lg border px-4 py-3 text-xs font-medium ${
+                posTestResult.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-50 text-rose-700"
+              }`}
+            >
+              {posTestResult.text}
+            </div>
+          )}
         </div>
       )}
 

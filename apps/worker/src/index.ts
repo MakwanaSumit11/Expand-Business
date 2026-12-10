@@ -78,6 +78,7 @@ interface CampaignBatchData {
   recipients: Array<{
     messageLogId: string;
     customerId: string;
+    customerName?: string | null;
     toPhone?: string | null;
     toEmail?: string | null;
     body: string;
@@ -91,6 +92,9 @@ interface DirectWhatsappData {
   channel: "WHATSAPP_UTILITY" | "WHATSAPP_MARKETING";
   toPhone: string;
   body: string;
+  useTemplate?: boolean;
+  customerName?: string | null;
+  storeName?: string;
 }
 
 function renderTemplate(
@@ -113,6 +117,9 @@ const campaignWorker = new Worker(
         channel: data.channel,
         toPhone: data.toPhone,
         body: data.body,
+        useTemplate: data.useTemplate,
+        customerName: data.customerName,
+        storeName: data.storeName,
       });
       if (result.success) {
         await prisma.whatsappMessage.update({
@@ -126,6 +133,9 @@ const campaignWorker = new Worker(
     }
 
     const batch = job.data as CampaignBatchData;
+    const isWhatsappCampaign =
+      batch.channel === "WHATSAPP_MARKETING" ||
+      batch.channel === "WHATSAPP_UTILITY";
     for (const recipient of batch.recipients) {
       const res = await dispatchMessageThroughProvider({
         channel: batch.channel,
@@ -133,6 +143,9 @@ const campaignWorker = new Worker(
         toEmail: recipient.toEmail,
         subject: `${batch.merchantName} — Special Update`,
         body: recipient.body,
+        useTemplate: isWhatsappCampaign,
+        customerName: recipient.customerName,
+        storeName: batch.merchantName,
       });
 
       if (res.success) {

@@ -200,3 +200,116 @@ export async function refundCreditsAtomic(
   const result = await refillCreditsAtomic(merchantId, channel, count, reason, db);
   return { balance: result.balance };
 }
+
+/**
+ * Idempotently marks a Razorpay CreditPaymentOrder as PAID and credits the
+ * merchant's channel wallet inside a single database transaction.
+ */
+export async function fulfillCreditPaymentOrder(
+  params: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature?: string | null;
+  },
+  db: typeof prisma = prisma
+): Promise<{
+  paymentOrderId: string;
+  merchantId: string;
+  channel: MessageChannel;
+  walletId: string;
+  balance: number;
+  alreadyProcessed: boolean;
+}> {
+  return db.$transaction(async (tx) => {
+    const order = await tx.creditPaymentOrder.findUnique({
+      where: { razorpayOrderId: params.razorpayOrderId },
+    });
+
+    if (!order) {
+      throw new Error(`Payment order not found for ${params.razorpayOrderId}`);
+    }
+
+    await ensureTrialWallets(tx, order.merchantId);
+
+    if (order.status === "PAID") {
+      const existingWallet = await tx.creditWallet.findUnique({
+        where: {
+          merchantId_channel: {
+            merchantId: order.merchantId,
+            channel: order.channel,
+          },
+        },
+      });
+      return {
+        paymentOrderId: order.id,
+        merchantId: order.merchantId,
+        channel: order.channel,
+        walletId: existingWallet?.id ?? "",
+        balance: existingWallet?.balance ?? 0,
+        alreadyProcessed: true,
+      };
+    }
+
+    // Conditional update ensures concurrent verify + webhook cannot double-credit.
+    const claimed = await tx.creditPaymentOrder.updateMany({
+      where: {
+        id: order.id,
+        status: { not: "PAID" },
+      },
+      data: {
+        status: "PAID",
+        razorpayPaymentId: params.razorpayPaymentId,
+        ...(params.razorpaySignature !== undefined
+          ? { razorpaySignature: params.razorpaySignature }
+          : {}),
+        paidAt: new Date(),
+      },
+    });
+
+    if (claimed.count === 0) {
+      const existingWallet = await tx.creditWallet.findUnique({
+        where: {
+          merchantId_channel: {
+            merchantId: order.merchantId,
+            channel: order.channel,
+          },
+        },
+      });
+      return {
+        paymentOrderId: order.id,
+        merchantId: order.merchantId,
+        channel: order.channel,
+        walletId: existingWallet?.id ?? "",
+        balance: existingWallet?.balance ?? 0,
+        alreadyProcessed: true,
+      };
+    }
+
+    const wallet = await tx.creditWallet.update({
+      where: {
+        merchantId_channel: {
+          merchantId: order.merchantId,
+          channel: order.channel,
+        },
+      },
+      data: { balance: { increment: order.creditsAmount } },
+    });
+
+    await tx.creditTransaction.create({
+      data: {
+        walletId: wallet.id,
+        delta: order.creditsAmount,
+        reason: "RAZORPAY_TOPUP",
+      },
+    });
+
+    return {
+      paymentOrderId: order.id,
+      merchantId: order.merchantId,
+      channel: order.channel,
+      walletId: wallet.id,
+      balance: wallet.balance,
+      alreadyProcessed: false,
+    };
+  });
+}

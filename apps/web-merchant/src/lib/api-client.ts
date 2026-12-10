@@ -12,6 +12,7 @@ import type {
   CreateCustomerInput,
   CreateMembershipPlanInput,
   CreateQrCodeInput,
+  CreateRazorpayCreditOrderInput,
   CreditChannelDto,
   CreditsSummaryDto,
   CreditWalletDto,
@@ -35,6 +36,7 @@ import type {
   OrderDto,
   PaginatedCustomersDto,
   QrCodeDto,
+  RazorpayCreditOrderDto,
   RecordOrderInput,
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
@@ -51,6 +53,8 @@ import type {
   UpdateProfileInput,
   UpdateReferralRulesInput,
   UpsertLoyaltyProgramInput,
+  VerifyRazorpayCreditPaymentDto,
+  VerifyRazorpayCreditPaymentInput,
   WhatsappConversationDto,
   WhatsappMessageDto,
 } from "@business-expand/shared";
@@ -420,6 +424,32 @@ export const apiClient = {
     );
   },
 
+  async createRazorpayCreditOrder(input: CreateRazorpayCreditOrderInput) {
+    return requestWithFallback<RazorpayCreditOrderDto>(
+      "/api/v1/credits/razorpay/order",
+      { method: "POST", body: JSON.stringify(input) },
+      () => {
+        throw new ApiError(
+          "Razorpay checkout requires a live backend session. Sign in with a merchant account.",
+          400
+        );
+      }
+    );
+  },
+
+  async verifyRazorpayCreditPayment(input: VerifyRazorpayCreditPaymentInput) {
+    return requestWithFallback<VerifyRazorpayCreditPaymentDto>(
+      "/api/v1/credits/razorpay/verify",
+      { method: "POST", body: JSON.stringify(input) },
+      () => {
+        throw new ApiError(
+          "Razorpay verification requires a live backend session.",
+          400
+        );
+      }
+    );
+  },
+
   async updateAutoRefill(input: AutoRefillSettingsInput) {
     return requestWithFallback<{ wallet: CreditWalletDto }>(
       "/api/v1/credits/auto-refill",
@@ -511,6 +541,19 @@ export const apiClient = {
       )}/messages`,
       { method: "GET" },
       () => demoStore.getWhatsappMessages(conversationId)
+    );
+  },
+
+  async startWhatsappConversation(customerId: string) {
+    return requestWithFallback<WhatsappConversationDto>(
+      "/api/v1/whatsapp-chat/conversations",
+      { method: "POST", body: JSON.stringify({ customerId }) },
+      () => {
+        const convs = demoStore.listWhatsappConversations();
+        const found = convs.find((c) => c.customer.id === customerId);
+        if (found) return found;
+        return convs[0]!;
+      }
     );
   },
 

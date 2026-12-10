@@ -1,10 +1,97 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Coins, Info, Zap, ShoppingCart, X, Check } from "lucide-react";
-import type { CreditChannelDto, CreditWalletDto } from "@business-expand/shared";
+import {
+  Coins,
+  Info,
+  Zap,
+  ShoppingCart,
+  X,
+  Check,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  calculateCreditPackPaise,
+  CREDIT_UNIT_PRICE_PAISE,
+  type CreditChannelDto,
+  type CreditWalletDto,
+} from "@business-expand/shared";
 import { apiClient } from "@/lib/api-client";
 import { CreditChannelIcon } from "./HighlightIllustrations";
+
+interface RazorpaySuccessResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: {
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (
+    event: "payment.failed",
+    handler: (res: RazorpayFailureResponse) => void
+  ) => void;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: {
+    email?: string;
+  };
+  notes?: Record<string, string>;
+  theme?: {
+    color?: string;
+  };
+  modal?: {
+    ondismiss?: () => void;
+  };
+  handler: (response: RazorpaySuccessResponse) => void | Promise<void>;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+function formatInrFromPaise(paise: number): string {
+  return `₹${(paise / 100).toFixed(2)}`;
+}
 
 const CHANNEL_META: Array<{
   key: CreditChannelDto;
@@ -31,8 +118,9 @@ export function CreditsBalanceSection() {
   const [showInfo, setShowInfo] = useState(false);
 
   const [showRefillModal, setShowRefillModal] = useState(false);
-  const [refillChannel, setRefillChannel] = useState<CreditChannelDto>("SMS");
-  const [refillAmount, setRefillAmount] = useState(500);
+  const [refillChannel, setRefillChannel] =
+    useState<CreditChannelDto>("WHATSAPP_MARKETING");
+  const [refillAmount, setRefillAmount] = useState(1000);
   const [refillSubmitting, setRefillSubmitting] = useState(false);
   const [refillError, setRefillError] = useState<string | null>(null);
 
@@ -85,23 +173,79 @@ export function CreditsBalanceSection() {
     setRefillError(null);
     setRefillSubmitting(true);
     try {
-      const res = await apiClient.refillCredits({
+      const sdkLoaded = await loadRazorpayCheckoutScript();
+      if (!sdkLoaded || !window.Razorpay) {
+        throw new Error(
+          "Could not load Razorpay Checkout. Check your internet connection and try again."
+        );
+      }
+
+      const orderRes = await apiClient.createRazorpayCreditOrder({
         channel: refillChannel,
         amount: refillAmount,
       });
-      setWallets((prev) =>
-        prev.some((w) => w.channel === refillChannel)
-          ? prev.map((w) =>
-              w.channel === refillChannel ? res.data.wallet : w
-            )
-          : [...prev, res.data.wallet]
-      );
-      setShowRefillModal(false);
+      const order = orderRes.data;
+      const channelLabel =
+        CHANNEL_META.find((c) => c.key === refillChannel)?.label ??
+        refillChannel;
+
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency,
+        name: order.merchantName || "Business Expand",
+        description: `${order.creditsAmount} ${channelLabel} Credits`,
+        order_id: order.razorpayOrderId,
+        prefill: order.merchantEmail
+          ? { email: order.merchantEmail }
+          : undefined,
+        theme: { color: "#008C95" },
+        modal: {
+          ondismiss: () => {
+            setRefillSubmitting(false);
+          },
+        },
+        handler: async (response) => {
+          try {
+            const verifyRes = await apiClient.verifyRazorpayCreditPayment({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            setWallets((prev) =>
+              prev.some((w) => w.channel === refillChannel)
+                ? prev.map((w) =>
+                    w.channel === refillChannel ? verifyRes.data.wallet : w
+                  )
+                : [...prev, verifyRes.data.wallet]
+            );
+            setShowRefillModal(false);
+          } catch (verifyErr) {
+            setRefillError(
+              verifyErr instanceof Error
+                ? verifyErr.message
+                : "Payment verification failed."
+            );
+          } finally {
+            setRefillSubmitting(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (failure) => {
+        setRefillError(
+          failure.error?.description || "Razorpay payment failed. Please try again."
+        );
+        setRefillSubmitting(false);
+      });
+
+      rzp.open();
     } catch (err) {
       setRefillError(
-        err instanceof Error ? err.message : "Could not refill credits."
+        err instanceof Error
+          ? err.message
+          : "Could not start Razorpay checkout."
       );
-    } finally {
       setRefillSubmitting(false);
     }
   }
@@ -226,91 +370,239 @@ export function CreditsBalanceSection() {
       </div>
 
       {showRefillModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Refill Credits
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  Top up messaging credits for your selected channel.
-                </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 bg-slate-50/70 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-[#008C95]">
+                  <ShoppingCart className="h-5 w-5" strokeWidth={2} />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">
+                    Top Up Messaging Credits
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Instant wallet refill via Razorpay Checkout
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowRefillModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-600"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleRefillSubmit} className="mt-4 space-y-4">
+            <form onSubmit={handleRefillSubmit} className="space-y-5 p-6">
               {refillError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
                   {refillError}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Channel
-                </label>
-                <select
-                  value={refillChannel}
-                  onChange={(e) =>
-                    setRefillChannel(e.target.value as CreditChannelDto)
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
-                >
-                  {CHANNEL_META.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.label} (Current: {getBalance(c.key)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Pack Size
-                </label>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {[250, 500, 1000].map((qty) => (
-                    <button
-                      key={qty}
-                      type="button"
-                      onClick={() => setRefillAmount(qty)}
-                      className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
-                        refillAmount === qty
-                          ? "border-[#008C95] bg-teal-50 text-[#008C95]"
-                          : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      +{qty} credits
-                    </button>
-                  ))}
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                    1. Select Channel
+                  </label>
+                  <span className="text-[11px] text-slate-400">
+                    SMS &amp; Email coming soon
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        key: "WHATSAPP_MARKETING" as CreditChannelDto,
+                        label: "WhatsApp Marketing",
+                        subtitle: "Campaigns & broadcasts",
+                        enabled: true,
+                      },
+                      {
+                        key: "WHATSAPP_UTILITY" as CreditChannelDto,
+                        label: "WhatsApp Utility",
+                        subtitle: "Order updates & alerts",
+                        enabled: true,
+                      },
+                      {
+                        key: "SMS" as CreditChannelDto,
+                        label: "SMS",
+                        subtitle: "Transactional & promo SMS",
+                        enabled: false,
+                      },
+                      {
+                        key: "EMAIL" as CreditChannelDto,
+                        label: "Email",
+                        subtitle: "Newsletter & receipts",
+                        enabled: false,
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const selected = refillChannel === item.key;
+                    const unitRate = CREDIT_UNIT_PRICE_PAISE[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={!item.enabled}
+                        onClick={() => setRefillChannel(item.key)}
+                        className={`relative flex items-start gap-3 rounded-xl border p-3 text-left transition ${
+                          !item.enabled
+                            ? "cursor-not-allowed border-slate-100 bg-slate-50/70 opacity-60"
+                            : selected
+                            ? "border-[#008C95] bg-teal-50/50 ring-1 ring-[#008C95]"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                        }`}
+                      >
+                        <div className="mt-0.5 shrink-0">
+                          <CreditChannelIcon channel={item.key} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-slate-900">
+                              {item.label}
+                            </span>
+                            {!item.enabled ? (
+                              <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                Soon
+                              </span>
+                            ) : (
+                              <span className="shrink-0 text-[11px] font-semibold text-[#008C95]">
+                                {formatInrFromPaise(unitRate)}/msg
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {item.subtitle}
+                          </p>
+                          <p className="mt-1 text-[11px] font-medium text-slate-600">
+                            Balance:{" "}
+                            <span className="font-semibold text-slate-900">
+                              {getBalance(item.key)}
+                            </span>
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRefillModal(false)}
-                  className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={refillSubmitting}
-                  className="rounded-lg bg-[#008C95] px-4 py-2 text-xs font-semibold text-white hover:bg-[#007880] disabled:opacity-60"
-                >
-                  {refillSubmitting
-                    ? "Adding..."
-                    : `Add ${refillAmount} Credits`}
-                </button>
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                    2. Choose Credit Pack
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-500">Custom:</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={100000}
+                      step={10}
+                      value={refillAmount}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isNaN(val)) {
+                          setRefillAmount(
+                            Math.min(100000, Math.max(10, Math.round(val)))
+                          );
+                        }
+                      }}
+                      className="w-20 rounded-md border border-slate-200 px-2 py-1 text-right text-xs font-semibold text-slate-800 focus:border-[#008C95] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {[250, 500, 1000, 2500].map((qty) => {
+                    const pricePaise = calculateCreditPackPaise(
+                      refillChannel,
+                      qty
+                    );
+                    const isSelected = refillAmount === qty;
+                    return (
+                      <button
+                        key={qty}
+                        type="button"
+                        onClick={() => setRefillAmount(qty)}
+                        className={`relative rounded-xl border px-3 py-2.5 text-left transition ${
+                          isSelected
+                            ? "border-[#008C95] bg-teal-50/60 ring-1 ring-[#008C95]"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        {qty === 1000 && (
+                          <span className="absolute -top-2 right-2 rounded-full bg-[#008C95] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white uppercase">
+                            Popular
+                          </span>
+                        )}
+                        <div className="text-sm font-bold text-slate-900">
+                          +{qty.toLocaleString("en-IN")}
+                        </div>
+                        <div className="text-[11px] text-slate-500">credits</div>
+                        <div className="mt-1.5 text-xs font-semibold text-[#008C95]">
+                          {formatInrFromPaise(pricePaise)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span>
+                    {CHANNEL_META.find((c) => c.key === refillChannel)?.label ??
+                      refillChannel}{" "}
+                    ({refillAmount.toLocaleString("en-IN")} credits ×{" "}
+                    {formatInrFromPaise(CREDIT_UNIT_PRICE_PAISE[refillChannel])})
+                  </span>
+                  <span className="font-medium text-slate-800">
+                    {formatInrFromPaise(
+                      calculateCreditPackPaise(refillChannel, refillAmount)
+                    )}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/80 pt-2.5">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Total Payable
+                  </span>
+                  <span className="text-base font-bold text-slate-900">
+                    {formatInrFromPaise(
+                      calculateCreditPackPaise(refillChannel, refillAmount)
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <span>Secured by Razorpay · UPI, Cards, NetBanking</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowRefillModal(false)}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={refillSubmitting}
+                    className="rounded-lg bg-[#008C95] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#007880] disabled:opacity-60"
+                  >
+                    {refillSubmitting
+                      ? "Opening Razorpay..."
+                      : `Pay ${formatInrFromPaise(
+                          calculateCreditPackPaise(refillChannel, refillAmount)
+                        )}`}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

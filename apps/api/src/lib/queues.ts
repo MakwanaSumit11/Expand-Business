@@ -33,6 +33,7 @@ export interface CampaignDispatchJobPayload {
   recipients: Array<{
     messageLogId: string;
     customerId: string;
+    customerName?: string | null;
     toPhone?: string | null;
     toEmail?: string | null;
     body: string;
@@ -46,6 +47,9 @@ export interface DirectWhatsappJobPayload {
   channel: "WHATSAPP_UTILITY" | "WHATSAPP_MARKETING";
   toPhone: string;
   body: string;
+  useTemplate?: boolean;
+  customerName?: string | null;
+  storeName?: string;
 }
 
 let emailReportQueue: Queue<EmailReportJobPayload> | null = null;

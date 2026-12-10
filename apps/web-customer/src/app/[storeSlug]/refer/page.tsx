@@ -32,7 +32,7 @@ function ReferContent({ storeSlug }: { storeSlug: string }) {
   const [info, setInfo] = useState<PublicReferralInfoDto | null>(null);
   const [lookupPhone, setLookupPhone] = useState(phoneFromUrl);
   const [loadingInfo, setLoadingInfo] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState<"code" | "link" | null>(null);
 
   // Claim state
   const [referralCode, setReferralCode] = useState(codeFromUrl);
@@ -84,14 +84,35 @@ function ReferContent({ storeSlug }: { storeSlug: string }) {
       )}`
     : "#";
 
-  async function copyCodeAndLink() {
-    if (!customerCode) return;
+  async function copyToClipboard(target: "code" | "link", value: string) {
+    if (!value) return;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(inviteLink || customerCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
     } catch {
-      // Ignore
+      ok = false;
+    }
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = value;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.left = "-9999px";
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopiedTarget(target);
+      setTimeout(() => setCopiedTarget(null), 1800);
     }
   }
 
@@ -215,25 +236,45 @@ function ReferContent({ storeSlug }: { storeSlug: string }) {
                       {customerCode}
                     </p>
 
-                    <div className="grid grid-cols-2 gap-2 pt-2">
+                    <div className="grid grid-cols-3 gap-2 pt-2">
                       <button
                         type="button"
-                        onClick={() => void copyCodeAndLink()}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700"
+                        onClick={() =>
+                          void copyToClipboard("code", customerCode)
+                        }
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-xs font-semibold text-slate-700"
                       >
-                        {copied ? (
+                        {copiedTarget === "code" ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
-                        {copied ? "Copied" : "Copy Link"}
+                        {copiedTarget === "code" ? "Copied!" : "Copy Code"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyToClipboard(
+                            "link",
+                            inviteLink || customerCode
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-xs font-semibold text-slate-700"
+                      >
+                        {copiedTarget === "link" ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedTarget === "link" ? "Copied!" : "Copy Link"}
                       </button>
 
                       <a
                         href={whatsappShareUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2.5 text-xs font-semibold text-white"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#25D366] px-2.5 py-2.5 text-xs font-semibold text-white"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                         WhatsApp

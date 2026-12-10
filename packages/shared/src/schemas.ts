@@ -589,6 +589,59 @@ export interface CreditsSummaryDto {
   recentTransactions: CreditTransactionItemDto[];
 }
 
+export const CREDIT_UNIT_PRICE_PAISE: Record<CreditChannelDto, number> = {
+  SMS: 25, // ₹0.25 per SMS credit
+  EMAIL: 10, // ₹0.10 per Email credit
+  WHATSAPP_UTILITY: 35, // ₹0.35 per WhatsApp Utility credit
+  WHATSAPP_MARKETING: 85, // ₹0.85 per WhatsApp Marketing credit
+};
+
+export function calculateCreditPackPaise(
+  channel: CreditChannelDto,
+  amount: number
+): number {
+  return Math.max(100, Math.round(CREDIT_UNIT_PRICE_PAISE[channel] * amount));
+}
+
+export const CreateRazorpayCreditOrderSchema = RefillCreditsSchema;
+export type CreateRazorpayCreditOrderInput = z.infer<
+  typeof CreateRazorpayCreditOrderSchema
+>;
+
+export const VerifyRazorpayCreditPaymentSchema = z.object({
+  razorpayOrderId: z.string().trim().min(1, "Razorpay order ID is required"),
+  razorpayPaymentId: z
+    .string()
+    .trim()
+    .min(1, "Razorpay payment ID is required"),
+  razorpaySignature: z
+    .string()
+    .trim()
+    .min(1, "Razorpay signature is required"),
+});
+export type VerifyRazorpayCreditPaymentInput = z.infer<
+  typeof VerifyRazorpayCreditPaymentSchema
+>;
+
+export interface RazorpayCreditOrderDto {
+  orderId: string;
+  razorpayOrderId: string;
+  keyId: string;
+  amountPaise: number;
+  currency: string;
+  channel: CreditChannelDto;
+  creditsAmount: number;
+  merchantName: string;
+  merchantEmail?: string | null;
+}
+
+export interface VerifyRazorpayCreditPaymentDto {
+  wallet: CreditWalletDto;
+  balance: number;
+  paymentOrderId: string;
+  alreadyProcessed: boolean;
+}
+
 export const CampaignSegmentFilterSchema = z.object({
   lifecycleStages: z.array(LifecycleStageSchema).optional(),
   tags: z.array(z.string().trim()).optional(),
