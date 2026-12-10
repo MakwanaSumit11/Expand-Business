@@ -10,6 +10,7 @@ import type {
   CampaignSegmentFilterInput,
   CreateCampaignInput,
   CreateCustomerInput,
+  CreateMembershipPlanInput,
   CreateQrCodeInput,
   CreditChannelDto,
   CreditsSummaryDto,
@@ -17,14 +18,20 @@ import type {
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
+  CustomerMembershipDto,
   DashboardBenchmarksDto,
   DashboardHighlightsDto,
   DashboardTrendsDto,
   EmailReportResponseDto,
+  EnrollMembershipInput,
+  FeedbackItemDto,
+  FeedbackSummaryDto,
   ImportCustomersCsvInput,
   LoginInput,
   LoyaltyProgramDto,
   LoyaltyTransactionDto,
+  MembershipOverviewDto,
+  MembershipPlanDto,
   MerchantDto,
   OrderDto,
   PaginatedCustomersDto,
@@ -32,14 +39,19 @@ import type {
   RecordOrderInput,
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
+  ReferralActivityItemDto,
+  ReferralRulesDto,
+  ReferralSummaryDto,
   RefillCreditsInput,
   RegisterInput,
   SendWhatsappMessageInput,
   SmartInsightDto,
   UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
+  UpdateMembershipPlanInput,
   UpdateMerchantInput,
   UpdateProfileInput,
+  UpdateReferralRulesInput,
   UpsertLoyaltyProgramInput,
   WhatsappConversationDto,
   WhatsappMessageDto,
@@ -63,6 +75,11 @@ interface DemoState {
   campaigns?: CampaignDto[];
   autoCampaigns?: AutoCampaignDto[];
   whatsappThreads?: DemoWhatsappThread[];
+  feedbacks?: FeedbackItemDto[];
+  referralRules?: ReferralRulesDto;
+  referrals?: ReferralActivityItemDto[];
+  membershipPlans?: MembershipPlanDto[];
+  memberships?: CustomerMembershipDto[];
 }
 
 function defaultBusinessHours(): BusinessHoursItemDto[] {
@@ -501,6 +518,144 @@ function defaultWhatsappThreads(
   return threads;
 }
 
+function defaultFeedbacks(
+  merchantId: string,
+  customers: CustomerDetailDto[]
+): FeedbackItemDto[] {
+  const c1 = customers[0];
+  const c2 = customers[1];
+  const c3 = customers[2];
+  return [
+    {
+      id: "fb_demo_1",
+      merchantId,
+      customerId: c1?.id ?? null,
+      customerName: c1?.name ?? "Priya Sharma",
+      customerPhone: c1?.phone ?? "+919876543210",
+      rating: 5,
+      comment: "Loved the pour-over coffee and fast check-in!",
+      routedTo: "GOOGLE_REVIEW",
+      isResolved: true,
+      createdAt: daysAgoIso(2),
+    },
+    {
+      id: "fb_demo_2",
+      merchantId,
+      customerId: c2?.id ?? null,
+      customerName: c2?.name ?? "Rohan Verma",
+      customerPhone: c2?.phone ?? "+919820112233",
+      rating: 2,
+      comment: "Order took 25 minutes during evening rush.",
+      routedTo: "INTERNAL",
+      isResolved: false,
+      createdAt: daysAgoIso(1),
+    },
+    {
+      id: "fb_demo_3",
+      merchantId,
+      customerId: c3?.id ?? null,
+      customerName: c3?.name ?? "Ananya Iyer",
+      customerPhone: c3?.phone ?? "+919911002244",
+      rating: 4,
+      comment: "Great ambiance and friendly staff.",
+      routedTo: "GOOGLE_REVIEW",
+      isResolved: true,
+      createdAt: daysAgoIso(4),
+    },
+  ];
+}
+
+function defaultReferralRules(): ReferralRulesDto {
+  return {
+    isActive: true,
+    referrerPoints: 150,
+    refereePoints: 100,
+    minOrderAmount: 250,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function defaultReferrals(
+  customers: CustomerDetailDto[]
+): ReferralActivityItemDto[] {
+  const c1 = customers[0];
+  const c3 = customers[2];
+  return [
+    {
+      id: "ref_demo_1",
+      code: "PRIY8841",
+      status: "COMPLETED",
+      rewardPoints: 150,
+      referrerName: c1?.name ?? "Priya Sharma",
+      referrerPhone: c1?.phone ?? "+919876543210",
+      refereeName: c3?.name ?? "Ananya Iyer",
+      refereePhone: c3?.phone ?? "+919911002244",
+      createdAt: daysAgoIso(5),
+    },
+    {
+      id: "ref_demo_2",
+      code: "ROHA1102",
+      status: "PENDING",
+      rewardPoints: 150,
+      referrerName: "Rohan Verma",
+      referrerPhone: "+919820112233",
+      refereeName: null,
+      refereePhone: null,
+      createdAt: daysAgoIso(2),
+    },
+  ];
+}
+
+function defaultMembershipPlans(merchantId: string): MembershipPlanDto[] {
+  return [
+    {
+      id: "mp_gold",
+      merchantId,
+      name: "Gold Brew Pass",
+      price: 999,
+      durationDays: 90,
+      perksSummary: "15% off every order + 1 free beverage per week + priority seating",
+      isActive: true,
+      createdAt: daysAgoIso(30),
+    },
+    {
+      id: "mp_vip",
+      merchantId,
+      name: "Annual VIP Club",
+      price: 2999,
+      durationDays: 365,
+      perksSummary: "20% off all bills + 2X loyalty points + birthday dessert box",
+      isActive: true,
+      createdAt: daysAgoIso(60),
+    },
+  ];
+}
+
+function defaultMemberships(
+  customers: CustomerDetailDto[],
+  plans: MembershipPlanDto[]
+): CustomerMembershipDto[] {
+  const c1 = customers[0];
+  const p1 = plans[0];
+  if (!c1 || !p1) return [];
+  const expires = new Date();
+  expires.setDate(expires.getDate() + 62);
+  return [
+    {
+      id: "cm_demo_1",
+      planId: p1.id,
+      planName: p1.name,
+      planPrice: p1.price,
+      customerId: c1.id,
+      customerName: c1.name,
+      customerPhone: c1.phone,
+      startsAt: daysAgoIso(28),
+      expiresAt: expires.toISOString(),
+      status: "ACTIVE",
+    },
+  ];
+}
+
 function loadState(): DemoState {
   if (typeof window === "undefined") return createInitialState();
   try {
@@ -514,6 +669,14 @@ function loadState(): DemoState {
         initial.merchant.id,
         initial.customers
       );
+      initial.feedbacks = defaultFeedbacks(initial.merchant.id, initial.customers);
+      initial.referralRules = defaultReferralRules();
+      initial.referrals = defaultReferrals(initial.customers);
+      initial.membershipPlans = defaultMembershipPlans(initial.merchant.id);
+      initial.memberships = defaultMemberships(
+        initial.customers,
+        initial.membershipPlans
+      );
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
@@ -521,6 +684,7 @@ function loadState(): DemoState {
     const fallback = createInitialState();
     const merchantId = parsed.merchant?.id ?? fallback.merchant.id;
     const customers = parsed.customers ?? fallback.customers;
+    const plans = parsed.membershipPlans ?? defaultMembershipPlans(merchantId);
     return {
       user: parsed.user ?? fallback.user,
       merchant: parsed.merchant ?? fallback.merchant,
@@ -534,6 +698,11 @@ function loadState(): DemoState {
       autoCampaigns: parsed.autoCampaigns ?? defaultAutoCampaigns(merchantId),
       whatsappThreads:
         parsed.whatsappThreads ?? defaultWhatsappThreads(merchantId, customers),
+      feedbacks: parsed.feedbacks ?? defaultFeedbacks(merchantId, customers),
+      referralRules: parsed.referralRules ?? defaultReferralRules(),
+      referrals: parsed.referrals ?? defaultReferrals(customers),
+      membershipPlans: plans,
+      memberships: parsed.memberships ?? defaultMemberships(customers, plans),
     };
   } catch {
     return createInitialState();
@@ -1596,5 +1765,210 @@ export const demoStore = {
     saveState(state);
 
     return { message: msg, remainingBalance: wallet.balance };
+  },
+
+  getFeedbackSummary(): FeedbackSummaryDto {
+    const state = loadState();
+    const items = state.feedbacks ?? defaultFeedbacks(state.merchant.id, state.customers);
+    const totalFeedbacks = items.length;
+    const averageRating =
+      totalFeedbacks > 0
+        ? Number(
+            (items.reduce((s, f) => s + f.rating, 0) / totalFeedbacks).toFixed(1)
+          )
+        : 0;
+    const negCount = items.filter((f) => f.rating <= 3).length;
+    const negativePercent =
+      totalFeedbacks > 0 ? Math.round((negCount / totalFeedbacks) * 100) : 0;
+    const unresolvedCount = items.filter(
+      (f) => f.routedTo === "INTERNAL" && !f.isResolved
+    ).length;
+
+    return {
+      stats: { totalFeedbacks, averageRating, negativePercent, unresolvedCount },
+      items,
+    };
+  },
+
+  resolveFeedback(id: string, isResolved: boolean): FeedbackItemDto {
+    const state = loadState();
+    const items = state.feedbacks ?? defaultFeedbacks(state.merchant.id, state.customers);
+    const next = items.map((f) => (f.id === id ? { ...f, isResolved } : f));
+    state.feedbacks = next;
+    saveState(state);
+    const updated = next.find((f) => f.id === id);
+    if (!updated) throw new Error("Feedback not found");
+    return updated;
+  },
+
+  getReferralsSummary(): ReferralSummaryDto {
+    const state = loadState();
+    const rules = state.referralRules ?? defaultReferralRules();
+    const referrals = state.referrals ?? defaultReferrals(state.customers);
+    const completed = referrals.filter((r) => r.status === "COMPLETED");
+    const pending = referrals.filter((r) => r.status === "PENDING");
+
+    const leaderMap = new Map<
+      string,
+      {
+        customerId: string;
+        name: string | null;
+        phone: string;
+        referralCode: string | null;
+        completedCount: number;
+        pointsEarned: number;
+      }
+    >();
+    for (const r of completed) {
+      const key = r.referrerPhone;
+      const prev = leaderMap.get(key) ?? {
+        customerId: key,
+        name: r.referrerName,
+        phone: r.referrerPhone,
+        referralCode: r.code,
+        completedCount: 0,
+        pointsEarned: 0,
+      };
+      prev.completedCount += 1;
+      prev.pointsEarned += r.rewardPoints;
+      leaderMap.set(key, prev);
+    }
+
+    return {
+      rules,
+      stats: {
+        totalReferrals: referrals.length,
+        completedReferrals: completed.length,
+        pendingReferrals: pending.length,
+        totalPointsAwarded: completed.reduce((s, r) => s + r.rewardPoints, 0),
+      },
+      leaderboard: Array.from(leaderMap.values()).sort(
+        (a, b) => b.completedCount - a.completedCount
+      ),
+      recentReferrals: referrals,
+    };
+  },
+
+  updateReferralRules(input: UpdateReferralRulesInput): ReferralRulesDto {
+    const state = loadState();
+    const next: ReferralRulesDto = {
+      ...input,
+      updatedAt: new Date().toISOString(),
+    };
+    state.referralRules = next;
+    saveState(state);
+    return next;
+  },
+
+  getMembershipOverview(): MembershipOverviewDto {
+    const state = loadState();
+    const plans =
+      state.membershipPlans ?? defaultMembershipPlans(state.merchant.id);
+    const subscriptions =
+      state.memberships ?? defaultMemberships(state.customers, plans);
+    return {
+      plans: plans.map((p) => ({
+        ...p,
+        activeSubscribersCount: subscriptions.filter(
+          (s) => s.planId === p.id && s.status === "ACTIVE"
+        ).length,
+      })),
+      subscriptions,
+    };
+  },
+
+  createMembershipPlan(input: CreateMembershipPlanInput): MembershipPlanDto {
+    const state = loadState();
+    const plans =
+      state.membershipPlans ?? defaultMembershipPlans(state.merchant.id);
+    const created: MembershipPlanDto = {
+      id: `mp_${Date.now()}`,
+      merchantId: state.merchant.id,
+      name: input.name,
+      price: input.price,
+      durationDays: input.durationDays,
+      perksSummary: input.perksSummary,
+      isActive: input.isActive,
+      activeSubscribersCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    state.membershipPlans = [created, ...plans];
+    saveState(state);
+    return created;
+  },
+
+  updateMembershipPlan(input: UpdateMembershipPlanInput): MembershipPlanDto {
+    const state = loadState();
+    const plans =
+      state.membershipPlans ?? defaultMembershipPlans(state.merchant.id);
+    const next = plans.map((p) =>
+      p.id === input.id
+        ? {
+            ...p,
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.price !== undefined ? { price: input.price } : {}),
+            ...(input.durationDays !== undefined
+              ? { durationDays: input.durationDays }
+              : {}),
+            ...(input.perksSummary !== undefined
+              ? { perksSummary: input.perksSummary }
+              : {}),
+            ...(input.isActive !== undefined
+              ? { isActive: input.isActive }
+              : {}),
+          }
+        : p
+    );
+    state.membershipPlans = next;
+    saveState(state);
+    const updated = next.find((p) => p.id === input.id);
+    if (!updated) throw new Error("Plan not found");
+    return updated;
+  },
+
+  enrollMembership(input: EnrollMembershipInput): CustomerMembershipDto {
+    const state = loadState();
+    const plans =
+      state.membershipPlans ?? defaultMembershipPlans(state.merchant.id);
+    const plan = plans.find((p) => p.id === input.planId);
+    if (!plan) throw new Error("Plan not found");
+
+    let customer = input.customerId
+      ? state.customers.find((c) => c.id === input.customerId)
+      : undefined;
+    if (!customer && input.phone) {
+      const phone = normalizePhone(input.phone);
+      customer = state.customers.find((c) => c.phone === phone);
+      if (!customer) {
+        customer = this.createCustomer({
+          phone,
+          name: input.customerName,
+        });
+      }
+    }
+    if (!customer) throw new Error("Customer not found");
+
+    const now = new Date();
+    const expires = new Date(now);
+    expires.setDate(expires.getDate() + plan.durationDays);
+
+    const sub: CustomerMembershipDto = {
+      id: `cm_${Date.now()}`,
+      planId: plan.id,
+      planName: plan.name,
+      planPrice: plan.price,
+      customerId: customer.id,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      startsAt: now.toISOString(),
+      expiresAt: expires.toISOString(),
+      status: "ACTIVE",
+    };
+
+    const subs =
+      state.memberships ?? defaultMemberships(state.customers, plans);
+    state.memberships = [sub, ...subs];
+    saveState(state);
+    return sub;
   },
 };

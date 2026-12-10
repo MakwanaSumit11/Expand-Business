@@ -34,6 +34,7 @@ model Merchant {
   timezone        String   @default("Asia/Kolkata")
   googleReviewUrl String?
   posApiKey       String   @unique @default(cuid())
+  referralConfig  Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

@@ -1,10 +1,15 @@
 import type {
+  ClaimReferralInput,
+  ClaimReferralResponseDto,
   LoyaltyProgramDto,
   LoyaltyTransactionDto,
   PublicCheckinInput,
+  PublicFeedbackResponseDto,
   PublicRedeemInput,
+  PublicReferralInfoDto,
   PublicStoreSummaryDto,
   PublicWalletDto,
+  SubmitFeedbackInput,
 } from "@business-expand/shared";
 
 export function getPublicApiBaseUrl(): string {
@@ -159,5 +164,30 @@ export const publicApi = {
       { method: "POST", body: JSON.stringify(input) }
     );
     return { data: normalizePublicWallet(res.data) };
+  },
+
+  async submitFeedback(storeSlug: string, input: SubmitFeedbackInput) {
+    const res = await fetchPublic<PublicFeedbackResponseDto>(
+      `/api/v1/public/${encodeURIComponent(storeSlug)}/feedback`,
+      { method: "POST", body: JSON.stringify(input) }
+    );
+    return res;
+  },
+
+  async getReferralInfo(storeSlug: string, phone?: string) {
+    const qs = phone ? `?phone=${encodeURIComponent(phone)}` : "";
+    const res = await fetchPublic<PublicReferralInfoDto>(
+      `/api/v1/public/${encodeURIComponent(storeSlug)}/refer${qs}`,
+      { method: "GET" }
+    );
+    return res;
+  },
+
+  async claimReferral(storeSlug: string, input: ClaimReferralInput) {
+    const res = await fetchPublic<ClaimReferralResponseDto>(
+      `/api/v1/public/${encodeURIComponent(storeSlug)}/refer/claim`,
+      { method: "POST", body: JSON.stringify(input) }
+    );
+    return res;
   },
 };

@@ -81,12 +81,12 @@ This checklist breaks down all **12 Business Expand sidebar modules**, **Setting
 ## Sprint 5: Feedback, Referrals, Membership & POS Webhooks
 
 ### Partner 2 — Backend (`apps/api`)
-- [ ] **BE-18 (`feedback`)**: Implement `POST /api/v1/public/:storeSlug/feedback` (smart routing decision: `>=4` -> return `googleReviewUrl`, `<=3` -> save internal alert), `GET /api/v1/feedback`, and `PATCH /api/v1/feedback/:id/resolve`.
-- [ ] **BE-19 (`referrals`)**: Implement `GET/PUT /api/v1/referrals` (reward rules + stats) and `POST /api/v1/public/:storeSlug/refer/claim` awarding points to both referrer and referee.
-- [ ] **BE-20 (`membership`)**: Implement `GET/POST/PUT /api/v1/membership/plans` and `POST /api/v1/membership/enroll` for paid VIP passes.
-- [ ] **BE-21 (`pos-webhooks`)**: Implement `POST /api/v1/webhooks/pos` authenticated by `Merchant.posApiKey` to ingest live POS bills automatically.
+- [x] **BE-18 (`feedback`)**: Implement `POST /api/v1/public/:storeSlug/feedback` (smart routing decision: `>=4` -> return `googleReviewUrl`, `<=3` -> save internal alert), `GET /api/v1/feedback`, and `PATCH /api/v1/feedback/:id/resolve`.
+- [x] **BE-19 (`referrals`)**: Implement `GET/PUT /api/v1/referrals` (reward rules + stats) and `POST /api/v1/public/:storeSlug/refer/claim` awarding points to both referrer and referee.
+- [x] **BE-20 (`membership`)**: Implement `GET/POST/PUT /api/v1/membership/plans` and `POST /api/v1/membership/enroll` for paid VIP passes.
+- [x] **BE-21 (`pos-webhooks`)**: Implement `POST /api/v1/webhooks/pos` authenticated by `Merchant.posApiKey` to ingest live POS bills automatically.
 
 ### Partner 1 — Frontend (`apps/web-merchant` & `apps/web-customer`)
-- [ ] **FE-16 (`feedback`)**: Build **Feedback** dashboard (total, avg rating, negative %, resolve ticket toggle) + `apps/web-customer` `/[storeSlug]/feedback` star-rating flow.
-- [ ] **FE-17 (`referrals`)**: Build **Referrals** merchant config/leaderboard + `apps/web-customer` `/[storeSlug]/refer` WhatsApp share page.
-- [ ] **FE-18 (`membership`)**: Build **Membership** merchant page — create VIP tiers, view active subscribers, and manage renewals.
+- [x] **FE-16 (`feedback`)**: Build **Feedback** dashboard (total, avg rating, negative %, resolve ticket toggle) + `apps/web-customer` `/[storeSlug]/feedback` star-rating flow.
+- [x] **FE-17 (`referrals`)**: Build **Referrals** merchant config/leaderboard + `apps/web-customer` `/[storeSlug]/refer` WhatsApp share page.
+- [x] **FE-18 (`membership`)**: Build **Membership** merchant page — create VIP tiers, view active subscribers, and manage renewals.

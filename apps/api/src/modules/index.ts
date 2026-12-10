@@ -1,4 +1,3 @@
-import { SIDEBAR_MODULES } from "@business-expand/shared";
 import type { FastifyInstance } from "fastify";
 import { registerAnalyticsRoutes } from "./analytics.js";
 import { registerAuthRoutes } from "./auth.js";
@@ -6,25 +5,17 @@ import { registerAutoCampaignRoutes } from "./auto-campaigns.js";
 import { registerCampaignRoutes } from "./campaigns.js";
 import { registerCreditRoutes } from "./credits.js";
 import { registerCustomerRoutes } from "./customers.js";
+import { registerFeedbackRoutes } from "./feedback.js";
 import { registerLoyaltyRoutes } from "./loyalty.js";
+import { registerMembershipRoutes } from "./membership.js";
 import { registerMerchantRoutes } from "./merchants.js";
 import { registerOrderRoutes } from "./orders.js";
+import { registerPosWebhookRoutes } from "./pos-webhooks.js";
 import { registerPublicRoutes } from "./public.js";
 import { registerQrCodeRoutes } from "./qr-code.js";
+import { registerReferralRoutes } from "./referrals.js";
 import { registerSmartInsightsRoutes } from "./smart-insights.js";
 import { registerWhatsappChatRoutes } from "./whatsapp-chat.js";
-
-const IMPLEMENTED_SIDEBAR_KEYS = new Set([
-  "dashboard",
-  "smart-insights",
-  "campaigns",
-  "customer-insights",
-  "loyalty",
-  "auto-campaigns",
-  "qr-code",
-  "whatsapp-chat",
-  "add-customers",
-]);
 
 export async function registerModuleRoutes(app: FastifyInstance) {
   // Sprint 1 modules (BE-01 to BE-04)
@@ -48,13 +39,9 @@ export async function registerModuleRoutes(app: FastifyInstance) {
   await registerAutoCampaignRoutes(app);
   await registerWhatsappChatRoutes(app);
 
-  // Stub status endpoints for Sprint 5 modules
-  for (const mod of SIDEBAR_MODULES) {
-    if (IMPLEMENTED_SIDEBAR_KEYS.has(mod.key)) continue;
-    app.get(`/api/v1/${mod.key}/status`, async () => ({
-      module: mod.key,
-      label: mod.label,
-      implemented: false,
-    }));
-  }
+  // Sprint 5 modules (BE-18 to BE-21)
+  await registerFeedbackRoutes(app);
+  await registerReferralRoutes(app);
+  await registerMembershipRoutes(app);
+  await registerPosWebhookRoutes(app);
 }

@@ -718,4 +718,174 @@ export interface WhatsappConversationDto {
   lastMessage?: WhatsappMessageDto | null;
 }
 
+// ==========================================
+// FEEDBACK, REFERRALS, MEMBERSHIP & POS (SPRINT 5)
+// ==========================================
+
+export interface FeedbackItemDto {
+  id: string;
+  merchantId: string;
+  customerId: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  rating: number;
+  comment: string | null;
+  routedTo: "GOOGLE_REVIEW" | "INTERNAL";
+  isResolved: boolean;
+  createdAt: string;
+}
+
+export interface FeedbackSummaryDto {
+  stats: {
+    totalFeedbacks: number;
+    averageRating: number;
+    negativePercent: number;
+    unresolvedCount: number;
+  };
+  items: FeedbackItemDto[];
+}
+
+export const ResolveFeedbackSchema = z.object({
+  isResolved: z.boolean().default(true),
+});
+export type ResolveFeedbackInput = z.infer<typeof ResolveFeedbackSchema>;
+
+export interface PublicFeedbackResponseDto {
+  feedback: {
+    id: string;
+    rating: number;
+    routedTo: "GOOGLE_REVIEW" | "INTERNAL";
+  };
+  googleReviewUrl: string | null;
+  message: string;
+}
+
+export const UpdateReferralRulesSchema = z.object({
+  isActive: z.boolean(),
+  referrerPoints: z.coerce.number().int().min(0).max(50000),
+  refereePoints: z.coerce.number().int().min(0).max(50000),
+  minOrderAmount: z.coerce.number().nonnegative().optional(),
+});
+export type UpdateReferralRulesInput = z.infer<typeof UpdateReferralRulesSchema>;
+
+export interface ReferralRulesDto extends UpdateReferralRulesInput {
+  updatedAt: string;
+}
+
+export interface ReferralLeaderboardItemDto {
+  customerId: string;
+  name: string | null;
+  phone: string;
+  referralCode: string | null;
+  completedCount: number;
+  pointsEarned: number;
+}
+
+export interface ReferralActivityItemDto {
+  id: string;
+  code: string;
+  status: "PENDING" | "COMPLETED";
+  rewardPoints: number;
+  referrerName: string | null;
+  referrerPhone: string;
+  refereeName: string | null;
+  refereePhone: string | null;
+  createdAt: string;
+}
+
+export interface ReferralSummaryDto {
+  rules: ReferralRulesDto;
+  stats: {
+    totalReferrals: number;
+    completedReferrals: number;
+    pendingReferrals: number;
+    totalPointsAwarded: number;
+  };
+  leaderboard: ReferralLeaderboardItemDto[];
+  recentReferrals: ReferralActivityItemDto[];
+}
+
+export const ClaimReferralSchema = z.object({
+  referralCode: z.string().trim().min(3, "Referral code is required").max(32),
+  refereePhone: z.string().trim().min(8, "Enter a valid mobile number").max(20),
+  refereeName: z.string().trim().max(120).optional(),
+});
+export type ClaimReferralInput = z.infer<typeof ClaimReferralSchema>;
+
+export interface ClaimReferralResponseDto {
+  referralCode: string;
+  referrerName: string | null;
+  referrerPointsAwarded: number;
+  refereePointsAwarded: number;
+  message: string;
+}
+
+export interface PublicReferralInfoDto {
+  store: PublicStoreSummaryDto;
+  rules: ReferralRulesDto;
+  customer: {
+    id: string;
+    name: string | null;
+    phone: string;
+    referralCode: string;
+  } | null;
+}
+
+export const CreateMembershipPlanSchema = z.object({
+  name: z.string().trim().min(2, "Plan name is required").max(100),
+  price: z.coerce.number().nonnegative("Price must be 0 or more"),
+  durationDays: z.coerce.number().int().min(1).max(3650),
+  perksSummary: z.string().trim().min(3, "Describe the perks").max(500),
+  isActive: z.boolean().default(true),
+});
+export type CreateMembershipPlanInput = z.infer<typeof CreateMembershipPlanSchema>;
+
+export const UpdateMembershipPlanSchema = CreateMembershipPlanSchema.partial().extend({
+  id: z.string().min(1),
+});
+export type UpdateMembershipPlanInput = z.infer<typeof UpdateMembershipPlanSchema>;
+
+export const EnrollMembershipSchema = z
+  .object({
+    planId: z.string().min(1, "Select a plan"),
+    customerId: z.string().min(1).optional(),
+    phone: z.string().trim().min(8).max(20).optional(),
+    customerName: z.string().trim().max(120).optional(),
+  })
+  .refine((v) => Boolean(v.customerId || v.phone), {
+    message: "Select a customer or enter a phone number",
+  });
+export type EnrollMembershipInput = z.infer<typeof EnrollMembershipSchema>;
+
+export interface MembershipPlanDto {
+  id: string;
+  merchantId: string;
+  name: string;
+  price: number;
+  durationDays: number;
+  perksSummary: string;
+  isActive: boolean;
+  activeSubscribersCount?: number;
+  createdAt: string;
+}
+
+export interface CustomerMembershipDto {
+  id: string;
+  planId: string;
+  planName: string;
+  planPrice: number;
+  customerId: string;
+  customerName: string | null;
+  customerPhone: string;
+  startsAt: string;
+  expiresAt: string;
+  status: "ACTIVE" | "EXPIRED" | "CANCELLED";
+}
+
+export interface MembershipOverviewDto {
+  plans: MembershipPlanDto[];
+  subscriptions: CustomerMembershipDto[];
+}
+
+
 

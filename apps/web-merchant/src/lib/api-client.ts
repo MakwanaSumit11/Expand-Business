@@ -10,6 +10,7 @@ import type {
   CampaignSegmentFilterInput,
   CreateCampaignInput,
   CreateCustomerInput,
+  CreateMembershipPlanInput,
   CreateQrCodeInput,
   CreditChannelDto,
   CreditsSummaryDto,
@@ -17,13 +18,19 @@ import type {
   CsvImportResultDto,
   CustomerDetailDto,
   CustomerFilterInput,
+  CustomerMembershipDto,
   DashboardBenchmarksDto,
   DashboardHighlightsDto,
   DashboardTrendsDto,
   EmailReportResponseDto,
+  EnrollMembershipInput,
+  FeedbackItemDto,
+  FeedbackSummaryDto,
   ImportCustomersCsvInput,
   LoginInput,
   LoyaltyProgramDto,
+  MembershipOverviewDto,
+  MembershipPlanDto,
   MerchantDto,
   OrderDto,
   PaginatedCustomersDto,
@@ -31,14 +38,18 @@ import type {
   RecordOrderInput,
   RedeemLoyaltyInput,
   RedeemLoyaltyResultDto,
+  ReferralRulesDto,
+  ReferralSummaryDto,
   RefillCreditsInput,
   RegisterInput,
   SendWhatsappMessageInput,
   SmartInsightDto,
   UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
+  UpdateMembershipPlanInput,
   UpdateMerchantInput,
   UpdateProfileInput,
+  UpdateReferralRulesInput,
   UpsertLoyaltyProgramInput,
   WhatsappConversationDto,
   WhatsappMessageDto,
@@ -517,5 +528,86 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify(input) },
       () => demoStore.sendWhatsappMessage(conversationId, input)
     );
+  },
+
+  async getFeedbackSummary() {
+    return requestWithFallback<FeedbackSummaryDto>(
+      "/api/v1/feedback",
+      { method: "GET" },
+      () => demoStore.getFeedbackSummary()
+    );
+  },
+
+  async resolveFeedback(id: string, isResolved: boolean) {
+    return requestWithFallback<FeedbackItemDto | { feedback: FeedbackItemDto }>(
+      `/api/v1/feedback/${encodeURIComponent(id)}/resolve`,
+      { method: "PATCH", body: JSON.stringify({ isResolved }) },
+      () => demoStore.resolveFeedback(id, isResolved)
+    ).then((res) => ({
+      data: "feedback" in res.data ? res.data.feedback : res.data,
+      isDemo: res.isDemo,
+    }));
+  },
+
+  async getReferralsSummary() {
+    return requestWithFallback<ReferralSummaryDto>(
+      "/api/v1/referrals",
+      { method: "GET" },
+      () => demoStore.getReferralsSummary()
+    );
+  },
+
+  async updateReferralRules(input: UpdateReferralRulesInput) {
+    return requestWithFallback<ReferralRulesDto | { rules: ReferralRulesDto }>(
+      "/api/v1/referrals",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateReferralRules(input)
+    ).then((res) => ({
+      data: "rules" in res.data ? res.data.rules : res.data,
+      isDemo: res.isDemo,
+    }));
+  },
+
+  async getMembershipOverview() {
+    return requestWithFallback<MembershipOverviewDto>(
+      "/api/v1/membership/plans",
+      { method: "GET" },
+      () => demoStore.getMembershipOverview()
+    );
+  },
+
+  async createMembershipPlan(input: CreateMembershipPlanInput) {
+    return requestWithFallback<MembershipPlanDto | { plan: MembershipPlanDto }>(
+      "/api/v1/membership/plans",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.createMembershipPlan(input)
+    ).then((res) => ({
+      data: "plan" in res.data ? res.data.plan : res.data,
+      isDemo: res.isDemo,
+    }));
+  },
+
+  async updateMembershipPlan(input: UpdateMembershipPlanInput) {
+    return requestWithFallback<MembershipPlanDto | { plan: MembershipPlanDto }>(
+      "/api/v1/membership/plans",
+      { method: "PUT", body: JSON.stringify(input) },
+      () => demoStore.updateMembershipPlan(input)
+    ).then((res) => ({
+      data: "plan" in res.data ? res.data.plan : res.data,
+      isDemo: res.isDemo,
+    }));
+  },
+
+  async enrollMembership(input: EnrollMembershipInput) {
+    return requestWithFallback<
+      CustomerMembershipDto | { subscription: CustomerMembershipDto }
+    >(
+      "/api/v1/membership/enroll",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.enrollMembership(input)
+    ).then((res) => ({
+      data: "subscription" in res.data ? res.data.subscription : res.data,
+      isDemo: res.isDemo,
+    }));
   },
 };
