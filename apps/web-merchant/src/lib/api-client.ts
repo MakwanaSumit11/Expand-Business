@@ -44,8 +44,10 @@ import type {
   ReferralSummaryDto,
   RefillCreditsInput,
   RegisterInput,
+  ReplyFeedbackInput,
   SendWhatsappMessageInput,
   SmartInsightDto,
+  CreateAutoCampaignInput,
   UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
   UpdateMembershipPlanInput,
@@ -508,6 +510,17 @@ export const apiClient = {
     );
   },
 
+  async createAutoCampaign(input: CreateAutoCampaignInput) {
+    return requestWithFallback<{
+      autoCampaign: AutoCampaignDto;
+      activeCount: number;
+    }>(
+      "/api/v1/auto-campaigns",
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.createAutoCampaign(input)
+    );
+  },
+
   async updateAutoCampaign(input: UpdateAutoCampaignInput) {
     return requestWithFallback<{
       autoCampaign: AutoCampaignDto;
@@ -516,6 +529,14 @@ export const apiClient = {
       "/api/v1/auto-campaigns",
       { method: "PUT", body: JSON.stringify(input) },
       () => demoStore.updateAutoCampaign(input)
+    );
+  },
+
+  async deleteAutoCampaign(id: string) {
+    return requestWithFallback<{ deletedId: string; activeCount: number }>(
+      `/api/v1/auto-campaigns/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+      () => demoStore.deleteAutoCampaign(id)
     );
   },
 
@@ -535,12 +556,24 @@ export const apiClient = {
     return requestWithFallback<{
       conversation: WhatsappConversationDto;
       messages: WhatsappMessageDto[];
+      hasOpen24hWindow?: boolean;
     }>(
       `/api/v1/whatsapp-chat/conversations/${encodeURIComponent(
         conversationId
       )}/messages`,
       { method: "GET" },
       () => demoStore.getWhatsappMessages(conversationId)
+    );
+  },
+
+  async listWhatsappTemplates() {
+    return requestWithFallback<{
+      items: Array<{ name: string; category?: string; language?: string }>;
+      defaultTemplate: string | null;
+    }>(
+      "/api/v1/whatsapp-chat/templates",
+      { method: "GET" },
+      () => ({ items: [], defaultTemplate: null })
     );
   },
 
@@ -581,15 +614,37 @@ export const apiClient = {
     );
   },
 
-  async resolveFeedback(id: string, isResolved: boolean) {
+  async resolveFeedback(
+    id: string,
+    isResolved: boolean,
+    resolutionNote?: string | null
+  ) {
     return requestWithFallback<FeedbackItemDto | { feedback: FeedbackItemDto }>(
       `/api/v1/feedback/${encodeURIComponent(id)}/resolve`,
-      { method: "PATCH", body: JSON.stringify({ isResolved }) },
-      () => demoStore.resolveFeedback(id, isResolved)
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          isResolved,
+          ...(resolutionNote !== undefined ? { resolutionNote } : {}),
+        }),
+      },
+      () => demoStore.resolveFeedback(id, isResolved, resolutionNote)
     ).then((res) => ({
       data: "feedback" in res.data ? res.data.feedback : res.data,
       isDemo: res.isDemo,
     }));
+  },
+
+  async replyFeedback(id: string, input: ReplyFeedbackInput) {
+    return requestWithFallback<{
+      feedback: FeedbackItemDto;
+      whatsappSent: boolean;
+      remainingBalance?: number;
+    }>(
+      `/api/v1/feedback/${encodeURIComponent(id)}/reply`,
+      { method: "POST", body: JSON.stringify(input) },
+      () => demoStore.replyFeedback(id, input)
+    );
   },
 
   async getReferralsSummary() {

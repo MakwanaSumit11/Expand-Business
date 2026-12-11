@@ -1,50 +1,61 @@
 export function SalesCoinIllustration() {
   return (
     <svg
-      width="86"
-      height="74"
-      viewBox="0 0 86 74"
+      width="94"
+      height="82"
+      viewBox="0 0 94 82"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none select-none"
+      className="pointer-events-none select-none transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-3"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="coinRim" x1="12" y1="10" x2="72" y2="70" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FBBF24" />
-          <stop offset="55%" stopColor="#E68A3E" />
-          <stop offset="100%" stopColor="#C2641E" />
+        <radialGradient id="coinGlow" cx="55%" cy="55%" r="50%">
+          <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="coinRim" x1="16" y1="12" x2="78" y2="76" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="50%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#B45309" />
         </linearGradient>
-        <linearGradient id="coinFace" x1="20" y1="16" x2="66" y2="66" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FCD34D" />
-          <stop offset="60%" stopColor="#F59E0B" />
+        <linearGradient id="coinFace" x1="22" y1="18" x2="72" y2="72" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="45%" stopColor="#FBBF24" />
           <stop offset="100%" stopColor="#D97706" />
         </linearGradient>
       </defs>
-      <ellipse cx="47" cy="44" rx="31" ry="30" transform="rotate(-14 47 44)" fill="url(#coinRim)" />
-      <ellipse cx="52" cy="43" rx="26" ry="25" transform="rotate(-14 52 43)" fill="url(#coinFace)" />
+      <circle cx="56" cy="48" r="34" fill="url(#coinGlow)" />
+      {/* Back coin */}
+      <ellipse cx="43" cy="50" rx="24" ry="23" transform="rotate(-18 43 50)" fill="#D97706" fillOpacity="0.45" />
+      {/* Front coin */}
+      <ellipse cx="53" cy="47" rx="29" ry="28" transform="rotate(-12 53 47)" fill="url(#coinRim)" />
+      <ellipse cx="57" cy="46" rx="24" ry="23" transform="rotate(-12 57 46)" fill="url(#coinFace)" />
       <ellipse
-        cx="52"
-        cy="43"
-        rx="21"
-        ry="20"
-        transform="rotate(-14 52 43)"
-        stroke="#FDE68A"
-        strokeOpacity="0.55"
+        cx="57"
+        cy="46"
+        rx="19.5"
+        ry="18.5"
+        transform="rotate(-12 57 46)"
+        stroke="#FEF9C3"
+        strokeOpacity="0.7"
         strokeWidth="1.5"
       />
       <text
-        x="52"
-        y="51"
+        x="57"
+        y="54"
         textAnchor="middle"
-        fill="#FEF3C7"
-        fillOpacity="0.88"
-        fontSize="24"
-        fontWeight="700"
-        transform="rotate(-14 52 43)"
+        fill="#78350F"
+        fillOpacity="0.75"
+        fontSize="23"
+        fontWeight="800"
+        transform="rotate(-12 57 46)"
       >
         ₹
       </text>
+      {/* Sparkles */}
+      <path d="M26 22L28 17L30 22L35 24L30 26L28 31L26 26L21 24L26 22Z" fill="#F59E0B" fillOpacity="0.75" />
+      <circle cx="80" cy="20" r="2.5" fill="#FBBF24" />
     </svg>
   );
 }
@@ -52,45 +63,47 @@ export function SalesCoinIllustration() {
 export function OrdersBagIllustration() {
   return (
     <svg
-      width="84"
-      height="74"
-      viewBox="0 0 84 74"
+      width="92"
+      height="82"
+      viewBox="0 0 92 82"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none select-none"
+      className="pointer-events-none select-none transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-2"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="bagFront" x1="24" y1="22" x2="70" y2="74" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FB923C" />
-          <stop offset="55%" stopColor="#EA580C" />
-          <stop offset="100%" stopColor="#C2410C" />
+        <radialGradient id="bagGlow" cx="55%" cy="55%" r="50%">
+          <stop offset="0%" stopColor="#EC4899" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#EC4899" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="bagFront" x1="26" y1="22" x2="76" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FB7185" />
+          <stop offset="55%" stopColor="#EC4899" />
+          <stop offset="100%" stopColor="#BE185D" />
         </linearGradient>
-        <linearGradient id="bagSide" x1="16" y1="26" x2="28" y2="74" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F97316" />
-          <stop offset="100%" stopColor="#9A3412" />
+        <linearGradient id="bagSide" x1="18" y1="28" x2="32" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F43F5E" />
+          <stop offset="100%" stopColor="#9D174D" />
         </linearGradient>
       </defs>
+      <circle cx="52" cy="50" r="32" fill="url(#bagGlow)" />
+      {/* Receipt peek */}
+      <rect x="44" y="13" width="20" height="22" rx="2.5" transform="rotate(8 44 13)" fill="#FFFFFF" stroke="#FBCFE8" strokeWidth="1.2" />
+      <line x1="48" y1="19" x2="58" y2="20" stroke="#F472B6" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="47" y1="23" x2="55" y2="24" stroke="#FBCFE8" strokeWidth="1.5" strokeLinecap="round" />
       {/* Back handle */}
-      <path
-        d="M36 27C36 16 52 14 54 24"
-        stroke="#94A3B8"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
+      <path d="M37 29C37 18 53 16 55 26" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
       {/* Left fold */}
-      <path d="M18 28L26 24L29 74H18L18 28Z" fill="url(#bagSide)" />
+      <path d="M20 31L29 26L33 80H21L20 31Z" fill="url(#bagSide)" />
       {/* Front panel */}
-      <path d="M26 24L68 18L73 74H27L26 24Z" fill="url(#bagFront)" />
-      {/* Top rim */}
-      <path d="M26 24L68 18L61 15L20 21L26 24Z" fill="#7C2D12" fillOpacity="0.45" />
+      <path d="M29 26L73 20L78 80H31L29 26Z" fill="url(#bagFront)" />
+      <path d="M29 26L73 20L66 17L23 23L29 26Z" fill="#831843" fillOpacity="0.35" />
+      {/* Checkmark emblem on bag */}
+      <circle cx="53" cy="52" r="10" fill="#FFFFFF" fillOpacity="0.22" />
+      <path d="M49 52L52 55L58 49" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       {/* Front handle */}
-      <path
-        d="M41 29C41 18 57 16 59 26"
-        stroke="#E2E8F0"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-      />
+      <path d="M42 31C42 20 58 18 60 28" stroke="#FFFFFF" strokeWidth="2.75" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="2.2" fill="#F472B6" fillOpacity="0.8" />
     </svg>
   );
 }
@@ -98,41 +111,45 @@ export function OrdersBagIllustration() {
 export function CustomersAvatarIllustration() {
   return (
     <svg
-      width="84"
-      height="74"
-      viewBox="0 0 84 74"
+      width="94"
+      height="82"
+      viewBox="0 0 94 82"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none select-none"
+      className="pointer-events-none select-none transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-2"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="shirtGrad" x1="30" y1="45" x2="72" y2="76" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FBBF24" />
-          <stop offset="60%" stopColor="#D97706" />
-          <stop offset="100%" stopColor="#92400E" />
+        <radialGradient id="custGlow" cx="55%" cy="55%" r="50%">
+          <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="shirtFront" x1="34" y1="48" x2="78" y2="82" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="60%" stopColor="#0284C7" />
+          <stop offset="100%" stopColor="#0369A1" />
         </linearGradient>
-        <radialGradient id="faceGrad" cx="48" cy="24" r="18" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FDE2C8" />
-          <stop offset="70%" stopColor="#E6B89C" />
-          <stop offset="100%" stopColor="#C48B6E" />
+        <radialGradient id="faceGrad" cx="55" cy="27" r="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE5D0" />
+          <stop offset="70%" stopColor="#F1C2A5" />
+          <stop offset="100%" stopColor="#D39675" />
         </radialGradient>
       </defs>
-      {/* Shoulders */}
+      <circle cx="56" cy="48" r="32" fill="url(#custGlow)" />
+      {/* Secondary guest silhouette */}
+      <circle cx="30" cy="37" r="9.5" fill="#BAE6FD" />
+      <path d="M16 78C16 64 22 57 30 57C38 57 44 64 44 78H16Z" fill="#7DD3FC" />
+      {/* Main guest */}
+      <path d="M33 80C33 61 42 51 57 51C72 51 81 61 81 80H33Z" fill="url(#shirtFront)" />
+      <ellipse cx="57" cy="52" rx="6" ry="3" fill="#075985" fillOpacity="0.25" />
+      <circle cx="57" cy="32" r="14.5" fill="url(#faceGrad)" />
       <path
-        d="M27 74C27 56 36 47 50 47C64 47 73 56 73 74H27Z"
-        fill="url(#shirtGrad)"
+        d="M42.5 31C42.5 20 49 14 58 14C67 14 71.5 21 71.5 30C68.5 25 63.5 23 57 23C50.5 23 45.5 26 42.5 31Z"
+        fill="#3B2314"
       />
-      {/* Neck shadow */}
-      <ellipse cx="50" cy="48" rx="6" ry="3" fill="#78350F" fillOpacity="0.35" />
-      {/* Head */}
-      <circle cx="50" cy="28" r="15" fill="url(#faceGrad)" />
-      {/* Hair */}
-      <path
-        d="M35 27C35 16 42 10 51 10C60 10 65 17 65 26C62 21 57 19 50 19C43 19 38 22 35 27Z"
-        fill="#4A2511"
-      />
-      <ellipse cx="50" cy="14" rx="12" ry="6" fill="#5C2E14" />
+      {/* Friendly heart/star badge */}
+      <circle cx="77" cy="24" r="7" fill="#FFFFFF" />
+      <path d="M77 20.5L78.1 22.8L80.6 23.1L78.8 24.9L79.2 27.4L77 26.2L74.8 27.4L75.2 24.9L73.4 23.1L75.9 22.8L77 20.5Z" fill="#F59E0B" />
     </svg>
   );
 }
@@ -140,45 +157,48 @@ export function CustomersAvatarIllustration() {
 export function RewardsGiftIllustration() {
   return (
     <svg
-      width="88"
-      height="74"
-      viewBox="0 0 88 74"
+      width="96"
+      height="82"
+      viewBox="0 0 96 82"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none select-none"
+      className="pointer-events-none select-none transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-3"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="boxFront" x1="30" y1="30" x2="76" y2="74" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#EF4444" />
-          <stop offset="100%" stopColor="#B91C1C" />
+        <radialGradient id="giftGlow" cx="55%" cy="55%" r="50%">
+          <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="boxFront" x1="34" y1="34" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#A78BFA" />
+          <stop offset="55%" stopColor="#7C3AED" />
+          <stop offset="100%" stopColor="#5B21B6" />
         </linearGradient>
-        <linearGradient id="boxSide" x1="20" y1="32" x2="36" y2="74" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#DC2626" />
-          <stop offset="100%" stopColor="#7F1D1D" />
+        <linearGradient id="boxSide" x1="22" y1="36" x2="38" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#8B5CF6" />
+          <stop offset="100%" stopColor="#4C1D95" />
         </linearGradient>
       </defs>
+      <circle cx="54" cy="48" r="33" fill="url(#giftGlow)" />
       {/* Left face */}
-      <path d="M23 32L40 38L43 74H26L23 32Z" fill="url(#boxSide)" />
+      <path d="M25 36L43 42L46 80H28L25 36Z" fill="url(#boxSide)" />
       {/* Front face */}
-      <path d="M40 38L76 26L78 74H43L40 38Z" fill="url(#boxFront)" />
+      <path d="M43 42L80 30L82 80H46L43 42Z" fill="url(#boxFront)" />
       {/* Lid */}
-      <path d="M20 26L58 15L79 22L40 34L20 26Z" fill="#F87171" />
-      <path d="M20 26L40 34L40 40L21 32L20 26Z" fill="#991B1B" />
-      <path d="M40 34L79 22L79 28L40 40V34Z" fill="#DC2626" />
-      {/* Vertical ribbons */}
-      <path d="M30 35L35 37L37 74H32L30 35Z" fill="#312E81" />
-      <path d="M56 33L62 31L64 74H58L56 33Z" fill="#3730A3" />
+      <path d="M22 30L61 18L83 25L43 38L22 30Z" fill="#C4B5FD" />
+      <path d="M22 30L43 38L43 44L23 36L22 30Z" fill="#6D28D9" />
+      <path d="M43 38L83 25L83 31L43 44V38Z" fill="#7C3AED" />
+      {/* Gold ribbons */}
+      <path d="M33 39L38 41L40 80H35L33 39Z" fill="#FBBF24" />
+      <path d="M60 36L66 34L68 80H62L60 36Z" fill="#F59E0B" />
       {/* Bow */}
-      <path
-        d="M46 21C40 12 31 15 35 22C38 26 45 24 46 21Z"
-        fill="#4338CA"
-      />
-      <path
-        d="M48 21C53 11 63 13 59 20C56 24 49 23 48 21Z"
-        fill="#312E81"
-      />
-      <circle cx="47" cy="21" r="3.5" fill="#1E1B4B" />
+      <path d="M49 24C43 14 33 17 37 25C40 29 48 27 49 24Z" fill="#FCD34D" />
+      <path d="M51 24C56 13 67 16 63 23C60 27 52 26 51 24Z" fill="#F59E0B" />
+      <circle cx="50" cy="24" r="3.8" fill="#D97706" />
+      {/* Sparkles */}
+      <path d="M22 18L23.5 14L25 18L29 19.5L25 21L23.5 25L22 21L18 19.5L22 18Z" fill="#A855F7" fillOpacity="0.7" />
+      <circle cx="84" cy="17" r="2.2" fill="#FBBF24" />
     </svg>
   );
 }

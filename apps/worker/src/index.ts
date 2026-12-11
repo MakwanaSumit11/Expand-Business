@@ -7,7 +7,11 @@ import {
   refundCreditsAtomic,
   scanSmartInsightsForMerchant,
 } from "@business-expand/db";
-import type { CreditChannelDto } from "@business-expand/shared";
+import {
+  renderCampaignTemplate,
+  type CampaignButtonInput,
+  type CreditChannelDto,
+} from "@business-expand/shared";
 import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { dispatchMessageThroughProvider } from "./providers/index.js";
@@ -75,12 +79,19 @@ interface CampaignBatchData {
   autoCampaignId?: string;
   channel: CreditChannelDto;
   merchantName: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  metaTemplateName?: string | null;
+  mediaUrl?: string | null;
+  buttons?: CampaignButtonInput[];
   recipients: Array<{
     messageLogId: string;
     customerId: string;
     customerName?: string | null;
     toPhone?: string | null;
     toEmail?: string | null;
+    headerText?: string | null;
+    footerText?: string | null;
     body: string;
   }>;
 }
@@ -92,19 +103,56 @@ interface DirectWhatsappData {
   channel: "WHATSAPP_UTILITY" | "WHATSAPP_MARKETING";
   toPhone: string;
   body: string;
+  mediaUrl?: string | null;
   useTemplate?: boolean;
   customerName?: string | null;
   storeName?: string;
 }
 
-function renderTemplate(
-  template: string,
-  vars: { name?: string | null; store: string; points: number }
-): string {
-  return template
-    .replace(/\{\{\s*name\s*\}\}/gi, vars.name?.trim() || "there")
-    .replace(/\{\{\s*store\s*\}\}/gi, vars.store)
-    .replace(/\{\{\s*points\s*\}\}/gi, String(vars.points));
+async function recordWhatsappChatMessage(params: {
+  merchantId: string;
+  customerId: string;
+  body: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  mediaUrl?: string | null;
+  buttons?: CampaignButtonInput[];
+  providerMsgId: string;
+}): Promise<void> {
+  try {
+    const now = new Date();
+    const conversation = await prisma.whatsappConversation.upsert({
+      where: {
+        merchantId_customerId: {
+          merchantId: params.merchantId,
+          customerId: params.customerId,
+        },
+      },
+      create: {
+        merchantId: params.merchantId,
+        customerId: params.customerId,
+        lastMessageAt: now,
+        unreadCount: 0,
+      },
+      update: {
+        lastMessageAt: now,
+      },
+    });
+    await prisma.whatsappMessage.create({
+      data: {
+        conversationId: conversation.id,
+        direction: "OUTBOUND",
+        body: params.body,
+        headerText: params.headerText || null,
+        footerText: params.footerText || null,
+        mediaUrl: params.mediaUrl || null,
+        buttons: params.buttons ?? [],
+        providerMsgId: params.providerMsgId,
+      },
+    });
+  } catch (err) {
+    console.error("[worker:whatsapp-chat] Failed to log outbound message:", err);
+  }
 }
 
 // BE-14 / BE-15 / BE-17: Campaign batch & direct WhatsApp chat dispatch worker
@@ -117,6 +165,7 @@ const campaignWorker = new Worker(
         channel: data.channel,
         toPhone: data.toPhone,
         body: data.body,
+        mediaUrl: data.mediaUrl,
         useTemplate: data.useTemplate,
         customerName: data.customerName,
         storeName: data.storeName,
@@ -137,12 +186,19 @@ const campaignWorker = new Worker(
       batch.channel === "WHATSAPP_MARKETING" ||
       batch.channel === "WHATSAPP_UTILITY";
     for (const recipient of batch.recipients) {
+      const headerText = recipient.headerText ?? batch.headerText ?? null;
+      const footerText = recipient.footerText ?? batch.footerText ?? null;
       const res = await dispatchMessageThroughProvider({
         channel: batch.channel,
         toPhone: recipient.toPhone,
         toEmail: recipient.toEmail,
-        subject: `${batch.merchantName} — Special Update`,
+        subject: headerText || `${batch.merchantName} — Special Update`,
         body: recipient.body,
+        headerText,
+        footerText,
+        metaTemplateName: batch.metaTemplateName,
+        mediaUrl: batch.mediaUrl,
+        buttons: batch.buttons,
         useTemplate: isWhatsappCampaign,
         customerName: recipient.customerName,
         storeName: batch.merchantName,
@@ -157,6 +213,18 @@ const campaignWorker = new Worker(
             sentAt: new Date(),
           },
         });
+        if (isWhatsappCampaign) {
+          await recordWhatsappChatMessage({
+            merchantId: batch.merchantId,
+            customerId: recipient.customerId,
+            body: recipient.body,
+            headerText,
+            footerText,
+            mediaUrl: batch.mediaUrl,
+            buttons: batch.buttons,
+            providerMsgId: res.providerMsgId,
+          });
+        }
       } else {
         await prisma.messageLog.update({
           where: { id: recipient.messageLogId },
@@ -190,10 +258,10 @@ const lifecycleWorker = new Worker(
     const activeFlows = await prisma.autoCampaign.findMany({
       where: {
         isActive: true,
-        trigger: { in: ["BIRTHDAY", "ANNIVERSARY", "WIN_BACK"] },
+        trigger: { in: ["BIRTHDAY", "ANNIVERSARY", "WIN_BACK", "CUSTOM"] },
       },
       include: {
-        merchant: { select: { id: true, name: true } },
+        merchant: { select: { id: true, name: true, slug: true, currency: true } },
       },
     });
 
@@ -212,7 +280,11 @@ const lifecycleWorker = new Worker(
           matches =
             customer.anniversary.getMonth() === todayMonth &&
             customer.anniversary.getDate() === todayDate;
-        } else if (flow.trigger === "WIN_BACK" && customer.lastVisitAt) {
+        } else if (
+          (flow.trigger === "WIN_BACK" ||
+            (flow.trigger === "CUSTOM" && flow.inactivityDays != null)) &&
+          customer.lastVisitAt
+        ) {
           const days = flow.inactivityDays ?? 45;
           const cutoff = new Date(now);
           cutoff.setDate(cutoff.getDate() - days);
@@ -255,18 +327,52 @@ const lifecycleWorker = new Worker(
           },
         });
 
-        const body = renderTemplate(flow.templateBody, {
-          name: customer.name,
-          store: flow.merchant.name,
-          points: customer.pointsBalance,
-        });
+        const customerPortalBase =
+          process.env.NEXT_PUBLIC_CUSTOMER_APP_URL?.replace(/\/$/, "") ||
+          "http://localhost:3001";
+        const rewardLink = flow.merchant.slug
+          ? `${customerPortalBase}/c/${flow.merchant.slug}`
+          : customerPortalBase;
+        const tplVars = {
+          customerName: customer.name,
+          storeName: flow.merchant.name,
+          pointsBalance: customer.pointsBalance,
+          cashbackBalance: customer.cashbackBalance,
+          visitCount: customer.visitCount,
+          totalSpent: customer.totalSpent,
+          lifecycleStage: customer.lifecycleStage,
+          lastVisitAt: customer.lastVisitAt,
+          referralCode: customer.referralCode,
+          rewardLink,
+          currency: flow.merchant.currency,
+        };
+        const body = renderCampaignTemplate(flow.templateBody, tplVars);
+        const headerText = flow.headerText
+          ? renderCampaignTemplate(flow.headerText, tplVars)
+          : null;
+        const footerText = flow.footerText
+          ? renderCampaignTemplate(flow.footerText, tplVars)
+          : null;
 
+        const isWhatsapp =
+          flow.channel === "WHATSAPP_MARKETING" ||
+          flow.channel === "WHATSAPP_UTILITY";
         const sendRes = await dispatchMessageThroughProvider({
           channel: flow.channel,
           toPhone: customer.phone,
           toEmail: customer.email,
-          subject: `${flow.merchant.name} — Thinking of you`,
+          subject: headerText || `${flow.merchant.name} — Thinking of you`,
           body,
+          headerText,
+          footerText,
+          metaTemplateName: flow.metaTemplateName,
+          mediaUrl: flow.mediaUrl,
+          buttons: Array.isArray(flow.buttons)
+            ? (flow.buttons as CampaignButtonInput[])
+            : [],
+          useTemplate: isWhatsapp,
+          customerName: customer.name,
+          storeName: flow.merchant.name,
         });
 
         if (sendRes.success) {
@@ -278,6 +384,20 @@ const lifecycleWorker = new Worker(
               sentAt: new Date(),
             },
           });
+          if (isWhatsapp) {
+            await recordWhatsappChatMessage({
+              merchantId: flow.merchantId,
+              customerId: customer.id,
+              body,
+              headerText,
+              footerText,
+              mediaUrl: flow.mediaUrl,
+              buttons: Array.isArray(flow.buttons)
+                ? (flow.buttons as CampaignButtonInput[])
+                : [],
+              providerMsgId: sendRes.providerMsgId,
+            });
+          }
         } else {
           await prisma.messageLog.update({
             where: { id: log.id },

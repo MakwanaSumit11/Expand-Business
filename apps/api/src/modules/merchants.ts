@@ -48,6 +48,9 @@ export async function registerMerchantRoutes(app: FastifyInstance) {
         ...(body.googleReviewUrl !== undefined
           ? { googleReviewUrl: normalizeNullableUrl(body.googleReviewUrl) }
           : {}),
+        ...(body.address !== undefined
+          ? { address: normalizeNullableUrl(body.address) }
+          : {}),
       },
       include: {
         businessHours: { orderBy: { dayOfWeek: "asc" } },

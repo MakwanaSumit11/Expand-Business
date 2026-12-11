@@ -33,6 +33,23 @@ function formatCurrency(amount: number, currency: string): string {
   }
 }
 
+function formatDelta(
+  current: number,
+  previous: number | undefined,
+  day: AnalyticsDayDto
+): { label: string; tone: "up" | "down" | "neutral" } | null {
+  if (previous === undefined) return null;
+  const compareLabel = day === "TODAY" ? "vs yesterday" : "vs prev day";
+  if (previous === 0) {
+    if (current === 0) return { label: `No change ${compareLabel}`, tone: "neutral" };
+    return { label: `New activity ${compareLabel}`, tone: "up" };
+  }
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct === 0) return { label: `Same ${compareLabel}`, tone: "neutral" };
+  if (pct > 0) return { label: `▲ +${pct}% ${compareLabel}`, tone: "up" };
+  return { label: `▼ ${pct}% ${compareLabel}`, tone: "down" };
+}
+
 export default function DashboardPage() {
   const { user, merchant } = useAuth();
   const currency = merchant?.currency ?? "INR";
@@ -89,41 +106,54 @@ export default function DashboardPage() {
       ? !highlights.hasBusinessHours
       : (merchant?.businessHours?.length ?? 0) < 7;
 
+  const prev = highlights?.previous;
   const cards = [
     {
       key: "sales",
       label: "Sales",
       value: formatCurrency(highlights?.sales ?? 0, currency),
+      delta: formatDelta(highlights?.sales ?? 0, prev?.sales, selectedDay),
+      href: "#business-highlights",
       labelColor: "text-[#C2591B]",
       cardStyle:
-        "bg-gradient-to-br from-[#FFF7F0] via-[#FFF1E6] to-[#FDE4D0] border-[#F9DFC8]",
+        "bg-gradient-to-br from-[#FFF8F2] via-[#FFF1E6] to-[#FDE2CC] border-[#F9D9BD]",
       Illustration: SalesCoinIllustration,
     },
     {
       key: "orders",
       label: "Orders",
       value: String(highlights?.orders ?? 0),
+      delta: formatDelta(highlights?.orders ?? 0, prev?.orders, selectedDay),
+      href: "#business-highlights",
       labelColor: "text-[#C82373]",
       cardStyle:
-        "bg-gradient-to-br from-[#FDF4F9] via-[#FCEAF4] to-[#FADCEE] border-[#F6D3E7]",
+        "bg-gradient-to-br from-[#FDF5F9] via-[#FCEAF4] to-[#FAD8EC] border-[#F5CBE4]",
       Illustration: OrdersBagIllustration,
     },
     {
       key: "customers",
       label: "Customers",
       value: String(highlights?.customers ?? 0),
-      labelColor: "text-[#1488CC]",
+      delta: formatDelta(highlights?.customers ?? 0, prev?.customers, selectedDay),
+      href: "/customer-insights",
+      labelColor: "text-[#0E74B8]",
       cardStyle:
-        "bg-gradient-to-br from-[#F2F8FF] via-[#EBF4FF] to-[#DFEEFF] border-[#D6E8FD]",
+        "bg-gradient-to-br from-[#F3F9FF] via-[#EBF5FF] to-[#DCEEFF] border-[#CCE3FD]",
       Illustration: CustomersAvatarIllustration,
     },
     {
       key: "rewards",
       label: "Rewards Redeemed",
       value: String(highlights?.rewardsRedeemed ?? 0),
+      delta: formatDelta(
+        highlights?.rewardsRedeemed ?? 0,
+        prev?.rewardsRedeemed,
+        selectedDay
+      ),
+      href: "/loyalty",
       labelColor: "text-[#7E22CE]",
       cardStyle:
-        "bg-gradient-to-br from-[#F7F3FF] via-[#F2EAFF] to-[#E9DCFF] border-[#E4D4FE]",
+        "bg-gradient-to-br from-[#F8F5FF] via-[#F2EBFF] to-[#E6D7FF] border-[#DEC9FE]",
       Illustration: RewardsGiftIllustration,
     },
   ];
@@ -215,21 +245,39 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map((card) => {
             const Illustration = card.Illustration;
+            const deltaColor =
+              card.delta?.tone === "up"
+                ? "bg-emerald-500/12 text-emerald-800"
+                : card.delta?.tone === "down"
+                  ? "bg-rose-500/12 text-rose-800"
+                  : "bg-slate-900/6 text-slate-600";
             return (
-              <div
+              <Link
                 key={card.key}
-                className={`relative flex h-[96px] flex-col justify-between overflow-hidden rounded-2xl border px-4 py-3.5 ${card.cardStyle}`}
+                href={card.href}
+                className={`group relative flex min-h-[112px] flex-col justify-between overflow-hidden rounded-2xl border px-4 py-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${card.cardStyle}`}
               >
-                <span className={`text-[13px] font-medium ${card.labelColor}`}>
-                  {card.label}
-                </span>
-                <span className="text-[22px] leading-none font-bold text-slate-900">
-                  {card.value}
-                </span>
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <span className={`text-[13px] font-semibold ${card.labelColor}`}>
+                    {card.label}
+                  </span>
+                </div>
+                <div className="relative z-10 space-y-1.5 pr-14">
+                  <div className="text-[24px] leading-none font-bold tracking-tight text-slate-900">
+                    {card.value}
+                  </div>
+                  {card.delta && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${deltaColor}`}
+                    >
+                      {card.delta.label}
+                    </span>
+                  )}
+                </div>
                 <div className="absolute -right-1 -bottom-1">
                   <Illustration />
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>

@@ -128,3 +128,101 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, "");
   return base || "store";
 }
+
+export interface TemplateVariableDef {
+  token: string;
+  label: string;
+  sample: string;
+}
+
+export const CAMPAIGN_TEMPLATE_VARIABLES: TemplateVariableDef[] = [
+  { token: "{{name}}", label: "Customer Name", sample: "Priya" },
+  { token: "{{store}}", label: "Store Name", sample: "Your Store" },
+  { token: "{{points}}", label: "Loyalty Points", sample: "420" },
+  { token: "{{cashback}}", label: "Cashback Balance", sample: "₹120" },
+  { token: "{{visits}}", label: "Visit Count", sample: "6" },
+  { token: "{{total_spent}}", label: "Total Spent", sample: "₹4,850" },
+  { token: "{{stage}}", label: "Customer Tier", sample: "Active" },
+  { token: "{{last_visit}}", label: "Last Visit", sample: "12 days ago" },
+  { token: "{{referral_code}}", label: "Referral Code", sample: "PRIYA10" },
+  { token: "{{reward_link}}", label: "Rewards Link", sample: "rewards.store/c/demo" },
+];
+
+export interface TemplateRenderVars {
+  customerName?: string | null;
+  storeName?: string | null;
+  pointsBalance?: number | null;
+  cashbackBalance?: number | null;
+  visitCount?: number | null;
+  totalSpent?: number | null;
+  lifecycleStage?: string | null;
+  lastVisitAt?: Date | string | null;
+  referralCode?: string | null;
+  rewardLink?: string | null;
+  currency?: string | null;
+}
+
+function formatStageLabel(stage?: string | null): string {
+  if (!stage) return "Guest";
+  const map: Record<string, string> = {
+    NEW: "New Guest",
+    ACTIVE: "Regular",
+    AT_RISK: "Valued Guest",
+    LAPSED: "Returning Guest",
+  };
+  return map[stage] ?? stage;
+}
+
+function formatLastVisitLabel(lastVisitAt?: Date | string | null): string {
+  if (!lastVisitAt) return "your last visit";
+  const d = typeof lastVisitAt === "string" ? new Date(lastVisitAt) : lastVisitAt;
+  if (Number.isNaN(d.getTime())) return "your last visit";
+  const diffDays = Math.max(
+    0,
+    Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24))
+  );
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "yesterday";
+  return `${diffDays} days ago`;
+}
+
+function formatMoneySimple(amount: number, currency?: string | null): string {
+  const cur = currency || "INR";
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: cur,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${cur} ${Math.round(amount)}`;
+  }
+}
+
+export function renderCampaignTemplate(
+  template: string,
+  vars: TemplateRenderVars
+): string {
+  const name = vars.customerName?.trim() || "there";
+  const store = vars.storeName?.trim() || "our store";
+  const points = String(vars.pointsBalance ?? 0);
+  const cashback = formatMoneySimple(vars.cashbackBalance ?? 0, vars.currency);
+  const visits = String(vars.visitCount ?? 1);
+  const totalSpent = formatMoneySimple(vars.totalSpent ?? 0, vars.currency);
+  const stage = formatStageLabel(vars.lifecycleStage);
+  const lastVisit = formatLastVisitLabel(vars.lastVisitAt);
+  const referralCode = vars.referralCode?.trim() || "WELCOME10";
+  const rewardLink = vars.rewardLink?.trim() || "our rewards page";
+
+  return template
+    .replace(/\{\{\s*name\s*\}\}/gi, name)
+    .replace(/\{\{\s*store\s*\}\}/gi, store)
+    .replace(/\{\{\s*points\s*\}\}/gi, points)
+    .replace(/\{\{\s*cashback\s*\}\}/gi, cashback)
+    .replace(/\{\{\s*visits\s*\}\}/gi, visits)
+    .replace(/\{\{\s*total_spent\s*\}\}/gi, totalSpent)
+    .replace(/\{\{\s*(?:stage|tier)\s*\}\}/gi, stage)
+    .replace(/\{\{\s*last_visit\s*\}\}/gi, lastVisit)
+    .replace(/\{\{\s*referral_code\s*\}\}/gi, referralCode)
+    .replace(/\{\{\s*reward_link\s*\}\}/gi, rewardLink);
+}

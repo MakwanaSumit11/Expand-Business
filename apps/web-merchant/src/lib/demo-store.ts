@@ -44,8 +44,10 @@ import type {
   ReferralSummaryDto,
   RefillCreditsInput,
   RegisterInput,
+  ReplyFeedbackInput,
   SendWhatsappMessageInput,
   SmartInsightDto,
+  CreateAutoCampaignInput,
   UpdateAutoCampaignInput,
   UpdateBusinessHoursInput,
   UpdateMembershipPlanInput,
@@ -376,6 +378,8 @@ function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
       inactivityDays: null,
       templateBody:
         "Welcome to {{store}}, {{name}}! You've unlocked rewards with your first visit. Show your phone number next time to earn more points!",
+      mediaUrl: null,
+      buttons: [],
       visitedCount: 3,
       approxRevenueGain: 1650,
       updatedAt: now,
@@ -390,6 +394,8 @@ function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
       inactivityDays: null,
       templateBody:
         "Happy Birthday {{name}}! Celebrate with us at {{store}} and enjoy a special birthday treat on your next visit.",
+      mediaUrl: null,
+      buttons: [],
       visitedCount: 0,
       approxRevenueGain: 0,
       updatedAt: now,
@@ -404,6 +410,8 @@ function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
       inactivityDays: null,
       templateBody:
         "Happy Anniversary {{name}}! Your {{points}} loyalty points are waiting at {{store}}.",
+      mediaUrl: null,
+      buttons: [],
       visitedCount: 0,
       approxRevenueGain: 0,
       updatedAt: now,
@@ -418,6 +426,8 @@ function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
       inactivityDays: 45,
       templateBody:
         "We miss you at {{store}}, {{name}}! Drop by this week and earn double loyalty points on your order.",
+      mediaUrl: null,
+      buttons: [],
       visitedCount: 0,
       approxRevenueGain: 0,
       updatedAt: now,
@@ -432,6 +442,8 @@ function defaultAutoCampaigns(merchantId: string): AutoCampaignDto[] {
       inactivityDays: null,
       templateBody:
         "Thanks for visiting {{store}}, {{name}}! Your current balance is {{points}} pts.",
+      mediaUrl: null,
+      buttons: [],
       visitedCount: 5,
       approxRevenueGain: 2800,
       updatedAt: now,
@@ -804,6 +816,9 @@ export const demoStore = {
       currency: input.currency,
       timezone: input.timezone,
       googleReviewUrl: input.googleReviewUrl || null,
+      ...(input.address !== undefined
+        ? { address: input.address || null }
+        : {}),
     };
     saveState(state);
     return state.merchant;
@@ -1224,6 +1239,10 @@ export const demoStore = {
       customers: customerIds.size || (day === "YESTERDAY" ? 6 : 0),
       rewardsRedeemed,
       hasBusinessHours: (state.merchant.businessHours?.length ?? 0) === 7,
+      previous:
+        day === "TODAY"
+          ? { sales: 4280, orders: 7, customers: 6, rewardsRedeemed: 1 }
+          : { sales: 3650, orders: 5, customers: 5, rewardsRedeemed: 1 },
     };
   },
 
@@ -1626,6 +1645,11 @@ export const demoStore = {
       channel: input.channel,
       segmentFilter: input.segmentFilter,
       templateBody: input.templateBody,
+      headerText: input.headerText || null,
+      footerText: input.footerText || null,
+      metaTemplateName: input.metaTemplateName || null,
+      mediaUrl: input.mediaUrl || null,
+      buttons: input.buttons ?? [],
       status: input.sendNow ? "COMPLETED" : "SCHEDULED",
       scheduledAt: input.scheduledAt ?? null,
       sentCount: preview.eligibleForChannel,
@@ -1656,7 +1680,44 @@ export const demoStore = {
     return {
       items,
       activeCount: items.filter((i) => i.isActive).length,
-      totalCount: 5,
+      totalCount: items.length,
+    };
+  },
+
+  createAutoCampaign(input: CreateAutoCampaignInput): {
+    autoCampaign: AutoCampaignDto;
+    activeCount: number;
+  } {
+    const state = loadState();
+    const items =
+      state.autoCampaigns ?? defaultAutoCampaigns(state.merchant.id);
+    const now = new Date().toISOString();
+    const created: AutoCampaignDto = {
+      id: `ac_custom_${Date.now()}`,
+      merchantId: state.merchant.id,
+      trigger: "CUSTOM",
+      name: input.name,
+      triggerRule: input.triggerRule ?? null,
+      channel: input.channel,
+      isActive: input.isActive,
+      delayHours: input.delayHours,
+      inactivityDays: input.inactivityDays ?? null,
+      templateBody: input.templateBody,
+      headerText: input.headerText || null,
+      footerText: input.footerText || null,
+      metaTemplateName: input.metaTemplateName || null,
+      mediaUrl: input.mediaUrl || null,
+      buttons: input.buttons ?? [],
+      visitedCount: 0,
+      approxRevenueGain: 0,
+      updatedAt: now,
+    };
+    const next = [...items, created];
+    state.autoCampaigns = next;
+    saveState(state);
+    return {
+      autoCampaign: created,
+      activeCount: next.filter((i) => i.isActive).length,
     };
   },
 
@@ -1668,18 +1729,31 @@ export const demoStore = {
     const items =
       state.autoCampaigns ?? defaultAutoCampaigns(state.merchant.id);
     const now = new Date().toISOString();
+    const matchesTarget = (item: AutoCampaignDto) =>
+      input.id ? item.id === input.id : item.trigger === input.trigger;
     const updated = items.map((item) =>
-      item.trigger === input.trigger
+      matchesTarget(item)
         ? {
             ...item,
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.triggerRule !== undefined
+              ? { triggerRule: input.triggerRule }
+              : {}),
             channel: input.channel,
             isActive: input.isActive,
             delayHours: input.delayHours,
             inactivityDays:
               input.trigger === "WIN_BACK"
                 ? (input.inactivityDays ?? 45)
-                : null,
+                : input.trigger === "CUSTOM"
+                  ? (input.inactivityDays ?? null)
+                  : null,
             templateBody: input.templateBody,
+            headerText: input.headerText || null,
+            footerText: input.footerText || null,
+            metaTemplateName: input.metaTemplateName || null,
+            mediaUrl: input.mediaUrl || null,
+            buttons: input.buttons ?? [],
             updatedAt: now,
           }
         : item
@@ -1687,8 +1761,24 @@ export const demoStore = {
     state.autoCampaigns = updated;
     saveState(state);
     return {
-      autoCampaign: updated.find((i) => i.trigger === input.trigger)!,
+      autoCampaign: updated.find(matchesTarget)!,
       activeCount: updated.filter((i) => i.isActive).length,
+    };
+  },
+
+  deleteAutoCampaign(id: string): {
+    deletedId: string;
+    activeCount: number;
+  } {
+    const state = loadState();
+    const items =
+      state.autoCampaigns ?? defaultAutoCampaigns(state.merchant.id);
+    const next = items.filter((item) => item.id !== id);
+    state.autoCampaigns = next;
+    saveState(state);
+    return {
+      deletedId: id,
+      activeCount: next.filter((i) => i.isActive).length,
     };
   },
 
@@ -1753,6 +1843,7 @@ export const demoStore = {
       conversationId,
       direction: "OUTBOUND",
       body: input.body,
+      mediaUrl: input.mediaUrl || null,
       providerMsgId: `wamid.demo_${Date.now()}`,
       createdAt: now,
     };
@@ -1790,15 +1881,120 @@ export const demoStore = {
     };
   },
 
-  resolveFeedback(id: string, isResolved: boolean): FeedbackItemDto {
+  resolveFeedback(
+    id: string,
+    isResolved: boolean,
+    resolutionNote?: string | null
+  ): FeedbackItemDto {
     const state = loadState();
     const items = state.feedbacks ?? defaultFeedbacks(state.merchant.id, state.customers);
-    const next = items.map((f) => (f.id === id ? { ...f, isResolved } : f));
+    const next = items.map((f) =>
+      f.id === id
+        ? {
+            ...f,
+            isResolved,
+            ...(resolutionNote !== undefined
+              ? { resolutionNote: resolutionNote || null }
+              : {}),
+          }
+        : f
+    );
     state.feedbacks = next;
     saveState(state);
     const updated = next.find((f) => f.id === id);
     if (!updated) throw new Error("Feedback not found");
     return updated;
+  },
+
+  replyFeedback(
+    id: string,
+    input: ReplyFeedbackInput
+  ): {
+    feedback: FeedbackItemDto;
+    whatsappSent: boolean;
+    remainingBalance?: number;
+  } {
+    const state = loadState();
+    const items = state.feedbacks ?? defaultFeedbacks(state.merchant.id, state.customers);
+    const target = items.find((f) => f.id === id);
+    if (!target) throw new Error("Feedback not found");
+
+    const now = new Date().toISOString();
+    let whatsappSent = false;
+    let remainingBalance: number | undefined;
+
+    if (target.customerId) {
+      const threads =
+        state.whatsappThreads ??
+        defaultWhatsappThreads(state.merchant.id, state.customers);
+      let thread = threads.find((t) => t.conversation.customerId === target.customerId);
+      const cust = state.customers.find((c) => c.id === target.customerId);
+      if (!thread && cust) {
+        thread = {
+          conversation: {
+            id: `wconv_${Date.now()}`,
+            merchantId: state.merchant.id,
+            customerId: cust.id,
+            lastMessageAt: now,
+            unreadCount: 0,
+            customer: {
+              id: cust.id,
+              name: cust.name,
+              phone: cust.phone,
+              lifecycleStage: cust.lifecycleStage,
+              pointsBalance: cust.pointsBalance,
+              visitCount: cust.visitCount,
+            },
+            lastMessage: null,
+          },
+          messages: [],
+        };
+        threads.unshift(thread);
+      }
+      if (thread) {
+        const wallets = state.creditWallets ?? defaultCreditWallets();
+        const wallet = wallets.find((w) => w.channel === input.channel)!;
+        if (wallet.balance < 1) {
+          throw new Error(`Insufficient ${input.channel} credits`);
+        }
+        wallet.balance -= 1;
+        remainingBalance = wallet.balance;
+        state.creditWallets = wallets;
+
+        const msg: WhatsappMessageDto = {
+          id: `wm_${Date.now()}`,
+          conversationId: thread.conversation.id,
+          direction: "OUTBOUND",
+          body: input.message,
+          providerMsgId: `wamid.demo_${Date.now()}`,
+          createdAt: now,
+        };
+        thread.messages.push(msg);
+        thread.conversation.lastMessageAt = now;
+        thread.conversation.lastMessage = msg;
+        state.whatsappThreads = threads;
+        whatsappSent = true;
+      }
+    }
+
+    const next = items.map((f) =>
+      f.id === id
+        ? {
+            ...f,
+            resolutionNote: input.message,
+            repliedAt: now,
+            isResolved: input.markResolved,
+          }
+        : f
+    );
+    state.feedbacks = next;
+    saveState(state);
+
+    return {
+      feedback: next.find((f) => f.id === id)!,
+      whatsappSent,
+      remainingBalance,
+    };
   },
 
   getReferralsSummary(): ReferralSummaryDto {

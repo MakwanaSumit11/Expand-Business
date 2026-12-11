@@ -28,9 +28,11 @@ const mockPrisma = vi.hoisted(() => ({
   },
   autoCampaign: {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
   },
   messageLog: {
     findFirst: vi.fn(),
@@ -44,6 +46,7 @@ const mockPrisma = vi.hoisted(() => ({
     update: vi.fn(),
   },
   whatsappMessage: {
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
   },
@@ -339,7 +342,7 @@ describe("Sprint 4 Credits, Campaigns, Auto Campaigns & WhatsApp Chat (BE-13 to 
   it("BE-16: seeds 5 auto-campaigns and updates trigger configuration", async () => {
     const app = await buildApp({ logger: false });
 
-    mockPrisma.autoCampaign.findUnique.mockResolvedValue({ id: "ac_1" });
+    mockPrisma.autoCampaign.findFirst.mockResolvedValue({ id: "ac_1" });
     mockPrisma.autoCampaign.findMany.mockResolvedValue([
       { trigger: "ANNIVERSARY", isActive: false },
       { trigger: "BIRTHDAY", isActive: false },
@@ -379,6 +382,45 @@ describe("Sprint 4 Credits, Campaigns, Auto Campaigns & WhatsApp Chat (BE-13 to 
     });
     expect(putRes.statusCode).toBe(200);
     expect(putRes.json().autoCampaign.isActive).toBe(true);
+
+    mockPrisma.autoCampaign.create.mockResolvedValue({
+      id: "ac_custom_1",
+      trigger: "CUSTOM",
+      name: "Weekend VIP Push",
+      isActive: true,
+    });
+    const createCustomRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auto-campaigns",
+      headers: authHeaders,
+      payload: {
+        name: "Weekend VIP Push",
+        triggerRule: "Inactive for 30 days",
+        channel: "WHATSAPP_MARKETING",
+        isActive: true,
+        delayHours: 0,
+        inactivityDays: 30,
+        headerText: "VIP Bonus for {{name}}",
+        templateBody: "You have {{visits}} visits and {{points}} pts at {{store}}!",
+        footerText: "Use code {{referral_code}}",
+        buttons: [{ type: "URL", text: "Visit Store", url: "https://multiwebx.com" }],
+      },
+    });
+    expect(createCustomRes.statusCode).toBe(201);
+    expect(createCustomRes.json().autoCampaign.trigger).toBe("CUSTOM");
+
+    mockPrisma.autoCampaign.findFirst.mockResolvedValue({
+      id: "ac_custom_1",
+      trigger: "CUSTOM",
+    });
+    mockPrisma.autoCampaign.delete.mockResolvedValue({ id: "ac_custom_1" });
+    const delRes = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/auto-campaigns/ac_custom_1",
+      headers: authHeaders,
+    });
+    expect(delRes.statusCode).toBe(200);
+    expect(delRes.json().deletedId).toBe("ac_custom_1");
 
     await app.close();
   });

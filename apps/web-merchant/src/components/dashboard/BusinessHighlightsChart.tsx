@@ -43,6 +43,28 @@ function formatDateRange(series: TrendBucketDto[]): string {
   return `${fmt(series[0].startDate)} - ${fmt(series[series.length - 1].endDate)}`;
 }
 
+function formatAxisTick(value: number, activeTab: MetricTab, currency: string): string {
+  if (activeTab === "sales") {
+    if (value >= 100000) return `${currency === "INR" ? "₹" : ""}${(value / 100000).toFixed(1)}L`;
+    if (value >= 1000) return `${currency === "INR" ? "₹" : ""}${Math.round(value / 1000)}k`;
+    return formatCurrency(value, currency);
+  }
+  return value.toLocaleString("en-IN");
+}
+
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const midX = ((p0.x + p1.x) / 2).toFixed(2);
+    d += ` C ${midX} ${p0.y.toFixed(2)}, ${midX} ${p1.y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+  }
+  return d;
+}
+
 function TrendSvgChart({
   series,
   activeTab,
@@ -57,9 +79,9 @@ function TrendSvgChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const values = series.map((b) => getBucketValue(b, activeTab));
-  const maxVal = Math.max(0, ...values);
+  const rawMax = Math.max(0, ...values);
 
-  if (series.length === 0 || maxVal === 0) {
+  if (series.length === 0 || rawMax === 0) {
     return (
       <div
         className={`relative flex ${heightClass} w-full items-center justify-center`}
@@ -71,32 +93,28 @@ function TrendSvgChart({
     );
   }
 
-  const width = 760;
-  const height = 190;
-  const padLeft = 16;
-  const padRight = 16;
-  const padTop = 22;
-  const padBottom = 28;
-  const chartW = width - padLeft - padRight;
-  const chartH = height - padTop - padBottom;
+  const maxAxis = Math.ceil(rawMax * 1.15);
+  const svgW = 800;
+  const svgH = 200;
 
   const points = series.map((bucket, idx) => {
     const val = getBucketValue(bucket, activeTab);
-    const x =
-      series.length === 1
-        ? padLeft + chartW / 2
-        : padLeft + (idx / (series.length - 1)) * chartW;
-    const y = padTop + chartH - (val / (maxVal * 1.15)) * chartH;
-    return { x, y, val, label: bucket.label };
+    const xPct =
+      series.length === 1 ? 50 : (idx / (series.length - 1)) * 100;
+    const ratio = maxAxis > 0 ? val / maxAxis : 0;
+    const yPct = 100 - ratio * 100;
+    return {
+      x: (xPct / 100) * svgW,
+      y: (yPct / 100) * svgH,
+      xPct,
+      yPct,
+      val,
+      label: bucket.label,
+    };
   });
 
-  const linePath = points
-    .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-    .join(" ");
-
-  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
-    padTop + chartH
-  ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + chartH).toFixed(1)} Z`;
+  const linePath = buildSmoothPath(points);
+  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(2)} ${svgH} L ${points[0].x.toFixed(2)} ${svgH} Z`;
 
   const strokeColor =
     activeTab === "sales"
@@ -107,95 +125,149 @@ function TrendSvgChart({
           ? "#0EA5E9"
           : "#8B5CF6";
 
-  const labelStep = Math.max(1, Math.ceil(series.length / 8));
+  const labelStep = Math.max(1, Math.ceil(series.length / 7));
   const hovered = hoveredIdx !== null ? points[hoveredIdx] : null;
+  const prevVal =
+    hoveredIdx !== null && hoveredIdx > 0 ? points[hoveredIdx - 1].val : null;
+  const wowPct =
+    hovered && prevVal && prevVal > 0
+      ? Math.round(((hovered.val - prevVal) / prevVal) * 100)
+      : null;
 
   return (
-    <div className={`relative w-full pt-4 ${heightClass}`}>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-full w-full overflow-visible"
-        preserveAspectRatio="none"
-      >
-        <defs>
-          <linearGradient id={`grad-${activeTab}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
-          </linearGradient>
-        </defs>
-
-        {[0.25, 0.5, 0.75, 1].map((frac) => {
-          const y = padTop + chartH * (1 - frac);
-          return (
-            <line
-              key={frac}
-              x1={padLeft}
-              y1={y}
-              x2={width - padRight}
-              y2={y}
-              stroke="#F1F5F9"
-              strokeWidth="1"
-            />
-          );
-        })}
-
-        <path d={areaPath} fill={`url(#grad-${activeTab})`} />
-        <path
-          d={linePath}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {points.map((pt, idx) => (
-          <g key={pt.label + idx}>
-            {idx % labelStep === 0 && (
-              <text
-                x={pt.x}
-                y={height - 6}
-                textAnchor="middle"
-                className="fill-slate-400 text-[10px]"
-              >
-                {pt.label}
-              </text>
-            )}
-            <circle
-              cx={pt.x}
-              cy={pt.y}
-              r={hoveredIdx === idx ? 5 : 3}
-              fill="#FFFFFF"
-              stroke={strokeColor}
-              strokeWidth="2"
-            />
-            <rect
-              x={pt.x - chartW / (series.length * 2)}
-              y={padTop}
-              width={chartW / series.length}
-              height={chartH}
-              fill="transparent"
-              className="cursor-pointer"
-              onMouseEnter={() => setHoveredIdx(idx)}
-              onMouseLeave={() => setHoveredIdx(null)}
-            />
-          </g>
-        ))}
-      </svg>
-
-      {hovered && (
+    <div className="pt-4">
+      <div className="flex gap-3">
+        {/* Y-Axis ticks (crisp HTML, never stretched) */}
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 rounded-lg border border-slate-200 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-white shadow-md"
-          style={{ left: `${(hovered.x / width) * 100}%` }}
+          className={`flex ${heightClass} w-12 shrink-0 flex-col justify-between text-right text-[11px] font-medium text-slate-400 select-none`}
         >
-          <span className="text-slate-300">{hovered.label}: </span>
-          <span className="font-bold">
-            {activeTab === "sales"
-              ? formatCurrency(hovered.val, currency)
-              : hovered.val.toLocaleString("en-IN")}
-          </span>
+          <span>{formatAxisTick(maxAxis, activeTab, currency)}</span>
+          <span>{formatAxisTick(Math.round(maxAxis / 2), activeTab, currency)}</span>
+          <span>0</span>
         </div>
-      )}
+
+        {/* Plot Canvas */}
+        <div className={`relative flex-1 ${heightClass}`}>
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            className="h-full w-full overflow-visible"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id={`grad-${activeTab}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {[0, 0.5, 1].map((frac) => {
+              const y = svgH * (1 - frac);
+              return (
+                <line
+                  key={frac}
+                  x1={0}
+                  y1={y}
+                  x2={svgW}
+                  y2={y}
+                  stroke="#E2E8F0"
+                  strokeDasharray={frac === 0 ? undefined : "4 4"}
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+
+            <path d={areaPath} fill={`url(#grad-${activeTab})`} />
+            <path
+              d={linePath}
+              fill="none"
+              stroke={strokeColor}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+
+          {/* Vertical Hover Crosshair */}
+          {hovered && (
+            <div
+              className="pointer-events-none absolute top-0 bottom-0 w-px border-l border-dashed border-slate-300"
+              style={{ left: `${hovered.xPct}%` }}
+            />
+          )}
+
+          {/* Crisp Circular HTML Markers & Hover Hit Targets */}
+          {points.map((pt, idx) => {
+            const isHovered = hoveredIdx === idx;
+            return (
+              <div
+                key={pt.label + idx}
+                className="absolute inset-y-0"
+                style={{
+                  left: `${pt.xPct}%`,
+                  width: `${100 / Math.max(points.length, 1)}%`,
+                  transform: "translateX(-50%)",
+                }}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+              >
+                <div
+                  className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white transition-transform duration-150 ${
+                    isHovered ? "h-3.5 w-3.5 scale-110 shadow-sm" : "h-2.5 w-2.5"
+                  }`}
+                  style={{
+                    top: `${pt.yPct}%`,
+                    border: `2.5px solid ${strokeColor}`,
+                  }}
+                />
+              </div>
+            );
+          })}
+
+          {/* Tooltip */}
+          {hovered && (
+            <div
+              className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-white shadow-lg"
+              style={{
+                left: `${Math.min(92, Math.max(8, hovered.xPct))}%`,
+              }}
+            >
+              <span className="text-slate-300">{hovered.label}: </span>
+              <span className="font-bold">
+                {activeTab === "sales"
+                  ? formatCurrency(hovered.val, currency)
+                  : hovered.val.toLocaleString("en-IN")}
+              </span>
+              {wowPct !== null && (
+                <span
+                  className={`ml-1.5 font-semibold ${
+                    wowPct >= 0 ? "text-emerald-300" : "text-rose-300"
+                  }`}
+                >
+                  ({wowPct >= 0 ? `+${wowPct}%` : `${wowPct}%`})
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* X-Axis Labels (crisp HTML, never stretched) */}
+      <div className="mt-2.5 flex justify-between pl-15 text-[11px] font-medium text-slate-400">
+        {points.map((pt, idx) => (
+          <span
+            key={pt.label + idx}
+            className={
+              idx % labelStep === 0 || idx === points.length - 1
+                ? "inline-block"
+                : "hidden sm:inline-block sm:opacity-0"
+            }
+          >
+            {pt.label}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -258,7 +330,7 @@ export function BusinessHighlightsChart({
     : `${selectedRange.weeks} weeks`;
 
   return (
-    <section className="space-y-3">
+    <section id="business-highlights" className="space-y-3 scroll-mt-6">
       <div className="flex items-center gap-2">
         <Zap className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
         <h2 className="text-[15px] font-semibold text-slate-900">

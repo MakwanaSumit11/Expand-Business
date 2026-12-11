@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UpsertLoyaltyProgramSchema } from "@business-expand/shared";
 import { signAuthToken } from "../lib/auth.js";
 
 const mockPrisma = vi.hoisted(() => ({
@@ -205,6 +206,60 @@ describe("Sprint 5 Feedback, Referrals, Membership & POS Webhooks (BE-18 to BE-2
     });
     expect(resolveRes.statusCode).toBe(200);
     expect(resolveRes.json().feedback.isResolved).toBe(true);
+
+    // Direct reply to feedback alert without phone saves resolution note & resolves
+    mockPrisma.feedback.findFirst.mockResolvedValue({
+      id: "fb_neg",
+      merchantId: "merch_1",
+      customerId: null,
+      customer: null,
+      merchant: { name: "Brew & Bean" },
+    });
+    mockPrisma.feedback.update.mockResolvedValue({
+      id: "fb_neg",
+      merchantId: "merch_1",
+      customerId: null,
+      customer: null,
+      rating: 2,
+      comment: "Cold latte",
+      routedTo: "INTERNAL",
+      isResolved: true,
+      resolutionNote: "Sorry! Complimentary coffee on next visit.",
+      repliedAt: new Date(),
+      createdAt: new Date(),
+    });
+    const replyRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/feedback/fb_neg/reply",
+      headers: authHeaders,
+      payload: {
+        message: "Sorry! Complimentary coffee on next visit.",
+        markResolved: true,
+      },
+    });
+    expect(replyRes.statusCode).toBe(200);
+    expect(replyRes.json().feedback.resolutionNote).toBe(
+      "Sorry! Complimentary coffee on next visit."
+    );
+    expect(replyRes.json().whatsappSent).toBe(false);
+
+    // Cashback percentage cannot exceed 100%
+    const badCashback = UpsertLoyaltyProgramSchema.safeParse({
+      type: "CASHBACK",
+      cashbackMode: "BASIC",
+      isActive: true,
+      rulesConfig: { percent: 105 },
+      rewardsCatalog: [],
+    });
+    expect(badCashback.success).toBe(false);
+    const validCashback = UpsertLoyaltyProgramSchema.safeParse({
+      type: "CASHBACK",
+      cashbackMode: "BASIC",
+      isActive: true,
+      rulesConfig: { percent: 100 },
+      rewardsCatalog: [],
+    });
+    expect(validCashback.success).toBe(true);
 
     await app.close();
   });

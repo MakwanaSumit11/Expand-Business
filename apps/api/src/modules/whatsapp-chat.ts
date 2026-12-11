@@ -1,4 +1,8 @@
-import { deductCreditsAtomic, prisma } from "@business-expand/db";
+import {
+  deductCreditsAtomic,
+  prisma,
+  refundCreditsAtomic,
+} from "@business-expand/db";
 import {
   normalizePhone,
   SendWhatsappMessageSchema,
@@ -11,6 +15,7 @@ import { enqueueDirectWhatsappJob } from "../lib/queues.js";
 interface InboundWhatsappEvent {
   from: string;
   body: string;
+  mediaUrl?: string;
   providerMsgId?: string;
   merchantId?: string;
 }
@@ -55,16 +60,58 @@ function extractInboundEvents(payload: unknown): InboundWhatsappEvent[] {
           msg.text && typeof msg.text === "object"
             ? (msg.text as Record<string, unknown>)
             : null;
-        const body =
-          textObj && typeof textObj.body === "string"
-            ? textObj.body
-            : typeof msg.type === "string"
-              ? `[${msg.type}]`
-              : "";
+        const buttonObj =
+          msg.button && typeof msg.button === "object"
+            ? (msg.button as Record<string, unknown>)
+            : null;
+        const interactiveObj =
+          msg.interactive && typeof msg.interactive === "object"
+            ? (msg.interactive as Record<string, unknown>)
+            : null;
+        const buttonReply =
+          interactiveObj?.button_reply &&
+          typeof interactiveObj.button_reply === "object"
+            ? (interactiveObj.button_reply as Record<string, unknown>)
+            : null;
+        const listReply =
+          interactiveObj?.list_reply &&
+          typeof interactiveObj.list_reply === "object"
+            ? (interactiveObj.list_reply as Record<string, unknown>)
+            : null;
+        const imageObj =
+          msg.image && typeof msg.image === "object"
+            ? (msg.image as Record<string, unknown>)
+            : null;
+
+        let body = "";
+        let mediaUrl: string | undefined;
+        if (textObj && typeof textObj.body === "string") {
+          body = textObj.body;
+        } else if (buttonObj && typeof buttonObj.text === "string") {
+          body = buttonObj.text;
+        } else if (buttonReply && typeof buttonReply.title === "string") {
+          body = buttonReply.title;
+        } else if (listReply && typeof listReply.title === "string") {
+          body = listReply.title;
+        } else if (imageObj) {
+          if (typeof imageObj.id === "string" && imageObj.id.trim()) {
+            mediaUrl = `/api/v1/whatsapp-chat/media/${encodeURIComponent(
+              imageObj.id.trim()
+            )}`;
+          }
+          body =
+            typeof imageObj.caption === "string" && imageObj.caption.trim()
+              ? imageObj.caption.trim()
+              : "[image]";
+        } else if (typeof msg.type === "string") {
+          body = `[${msg.type}]`;
+        }
+
         if (from && body) {
           events.push({
             from,
             body,
+            mediaUrl,
             providerMsgId: typeof msg.id === "string" ? msg.id : undefined,
           });
         }
@@ -72,6 +119,68 @@ function extractInboundEvents(payload: unknown): InboundWhatsappEvent[] {
     }
   }
   return events;
+}
+
+interface InboundStatusEvent {
+  providerMsgId: string;
+  status: "SENT" | "DELIVERED" | "READ" | "FAILED";
+  errorMessage?: string;
+}
+
+function extractDeliveryStatuses(payload: unknown): InboundStatusEvent[] {
+  if (!payload || typeof payload !== "object") return [];
+  const raw = payload as Record<string, unknown>;
+  const entries = Array.isArray(raw.entry) ? raw.entry : [];
+  const statuses: InboundStatusEvent[] = [];
+
+  for (const entry of entries) {
+    const changes =
+      entry &&
+      typeof entry === "object" &&
+      Array.isArray((entry as Record<string, unknown>).changes)
+        ? ((entry as Record<string, unknown>).changes as Array<
+            Record<string, unknown>
+          >)
+        : [];
+    for (const change of changes) {
+      const value =
+        change.value && typeof change.value === "object"
+          ? (change.value as Record<string, unknown>)
+          : null;
+      const list =
+        value && Array.isArray(value.statuses)
+          ? (value.statuses as Array<Record<string, unknown>>)
+          : [];
+      for (const st of list) {
+        const id = typeof st.id === "string" ? st.id : "";
+        const rawStatus =
+          typeof st.status === "string" ? st.status.toUpperCase() : "";
+        if (
+          id &&
+          (rawStatus === "SENT" ||
+            rawStatus === "DELIVERED" ||
+            rawStatus === "READ" ||
+            rawStatus === "FAILED")
+        ) {
+          const errors = Array.isArray(st.errors)
+            ? (st.errors as Array<Record<string, unknown>>)
+            : [];
+          const errMsg =
+            errors[0] && typeof errors[0].message === "string"
+              ? errors[0].message
+              : errors[0] && typeof errors[0].title === "string"
+                ? errors[0].title
+                : undefined;
+          statuses.push({
+            providerMsgId: id,
+            status: rawStatus,
+            errorMessage: errMsg,
+          });
+        }
+      }
+    }
+  }
+  return statuses;
 }
 
 export async function registerWhatsappChatRoutes(app: FastifyInstance) {
@@ -147,14 +256,25 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
         });
       }
 
-      const messages = await prisma.whatsappMessage.findMany({
-        where: { conversationId: conversation.id },
-        orderBy: { createdAt: "asc" },
-      });
+      const [messages, recentInbound] = await Promise.all([
+        prisma.whatsappMessage.findMany({
+          where: { conversationId: conversation.id },
+          orderBy: { createdAt: "asc" },
+        }),
+        prisma.whatsappMessage.findFirst({
+          where: {
+            conversationId: conversation.id,
+            direction: "INBOUND",
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          select: { id: true },
+        }),
+      ]);
 
       return {
         conversation: { ...conversation, unreadCount: 0 },
         messages,
+        hasOpen24hWindow: Boolean(recentInbound),
       };
     }
   );
@@ -268,6 +388,7 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
             conversationId: conversation.id,
             direction: "OUTBOUND",
             body: body.body,
+            mediaUrl: body.mediaUrl || null,
           },
         }),
         prisma.whatsappConversation.update({
@@ -283,6 +404,7 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
         channel: body.channel,
         toPhone: conversation.customer.phone,
         body: body.body,
+        mediaUrl: body.mediaUrl || null,
         useTemplate: !recentInbound,
         customerName: conversation.customer.name,
         storeName: conversation.merchant?.name,
@@ -316,14 +438,38 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
     throw new ForbiddenError("Invalid WhatsApp webhook verification token");
   });
 
-  // BE-17: Meta WhatsApp Inbound Message Webhook (POST)
+  // BE-17: Meta WhatsApp Inbound Message & Delivery Status Webhook (POST)
   app.post("/api/v1/webhooks/whatsapp", async (request) => {
     const events = extractInboundEvents(request.body);
-    if (events.length === 0) {
-      return { processed: 0 };
-    }
+    const statusEvents = extractDeliveryStatuses(request.body);
 
     let processed = 0;
+
+    for (const st of statusEvents) {
+      const log = await prisma.messageLog.findFirst({
+        where: { providerMsgId: st.providerMsgId },
+      });
+      if (!log) continue;
+      const wasFailed = log.status === "FAILED";
+      await prisma.messageLog.update({
+        where: { id: log.id },
+        data: {
+          status: st.status,
+          ...(st.errorMessage ? { errorMessage: st.errorMessage.slice(0, 500) } : {}),
+          ...(st.status === "SENT" || st.status === "DELIVERED"
+            ? { sentAt: log.sentAt ?? new Date() }
+            : {}),
+        },
+      });
+      if (st.status === "FAILED" && !wasFailed) {
+        await refundCreditsAtomic(log.merchantId, log.channel, 1, "REFUND", prisma);
+      }
+      processed += 1;
+    }
+
+    if (events.length === 0) {
+      return { processed };
+    }
 
     for (const evt of events) {
       const { phone } = normalizePhone(evt.from);
@@ -364,6 +510,7 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
             conversationId: conversation.id,
             direction: "INBOUND",
             body: evt.body,
+            mediaUrl: evt.mediaUrl ?? null,
             providerMsgId: evt.providerMsgId ?? null,
           },
         });
@@ -373,4 +520,88 @@ export async function registerWhatsappChatRoutes(app: FastifyInstance) {
 
     return { processed };
   });
+
+  // Proxy Meta WhatsApp inbound media by mediaId so <img> tags render customer photos
+  app.get("/api/v1/whatsapp-chat/media/:mediaId", async (request, reply) => {
+    const { mediaId } = request.params as { mediaId: string };
+    const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+    if (!token || !mediaId) {
+      throw new NotFoundError("Media unavailable");
+    }
+
+    const metaRes = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!metaRes.ok) {
+      throw new NotFoundError("Media not found");
+    }
+    const metaData = (await metaRes.json()) as {
+      url?: string;
+      mime_type?: string;
+    };
+    if (!metaData.url) {
+      throw new NotFoundError("Media URL missing");
+    }
+
+    const mediaRes = await fetch(metaData.url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!mediaRes.ok) {
+      throw new NotFoundError("Could not download media");
+    }
+
+    const buffer = Buffer.from(await mediaRes.arrayBuffer());
+    return reply
+      .header("Content-Type", metaData.mime_type || "image/jpeg")
+      .header("Cache-Control", "private, max-age=3600")
+      .send(buffer);
+  });
+
+  // List approved Meta WhatsApp templates (from WABA if configured, plus .env default)
+  app.get(
+    "/api/v1/whatsapp-chat/templates",
+    { preHandler: [requireAuth] },
+    async () => {
+      const defaultTpl = process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "";
+      const wabaId = process.env.WHATSAPP_WABA_ID?.trim();
+      const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+
+      const items: Array<{ name: string; category?: string; language?: string }> = [];
+      if (wabaId && token) {
+        try {
+          const res = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(wabaId)}/message_templates?status=APPROVED&limit=50`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (res.ok) {
+            const json = (await res.json()) as {
+              data?: Array<{ name?: string; category?: string; language?: string }>;
+            };
+            for (const tpl of json.data ?? []) {
+              if (tpl.name) {
+                items.push({
+                  name: tpl.name,
+                  category: tpl.category,
+                  language: tpl.language,
+                });
+              }
+            }
+          }
+        } catch {
+          // Fall back to default template below
+        }
+      }
+
+      if (defaultTpl && !items.some((t) => t.name === defaultTpl)) {
+        items.unshift({
+          name: defaultTpl,
+          category: "MARKETING",
+          language: process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "en",
+        });
+      }
+
+      return { items, defaultTemplate: defaultTpl || null };
+    }
+  );
 }

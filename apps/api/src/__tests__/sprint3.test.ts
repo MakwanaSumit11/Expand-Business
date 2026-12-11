@@ -143,6 +143,12 @@ describe("Sprint 3 Analytics, Benchmarks & Smart Insights (BE-09 to BE-12)", () 
       customers: 2,
       rewardsRedeemed: 2,
       hasBusinessHours: true,
+      previous: {
+        sales: 1000,
+        orders: 3,
+        customers: 2,
+        rewardsRedeemed: 2,
+      },
     });
 
     const trendRes = await app.inject({

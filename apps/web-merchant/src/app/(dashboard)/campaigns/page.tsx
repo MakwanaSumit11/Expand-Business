@@ -1,16 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Coins,
+  Image as ImageIcon,
   Mail,
   Megaphone,
   MessageCircle,
+  MousePointerClick,
   Plus,
+  Search,
   Send,
   Smartphone,
   Sparkles,
@@ -18,13 +24,21 @@ import {
 } from "lucide-react";
 import {
   CreateCampaignSchema,
+  renderCampaignTemplate,
   type AudiencePreviewDto,
+  type CampaignButtonInput,
   type CampaignDto,
+  type CampaignStatusDto,
   type CreditChannelDto,
   type CreditWalletDto,
   type LifecycleStageDto,
 } from "@business-expand/shared";
 import { useAuth } from "@/components/auth/AuthProvider";
+import {
+  TemplateMediaButtonsEditor,
+  TemplateVariablesPicker,
+  WhatsappPreviewCard,
+} from "@/components/campaigns/TemplateMediaButtonsEditor";
 import { apiClient } from "@/lib/api-client";
 
 const CHANNELS: Array<{
@@ -93,6 +107,8 @@ function formatMoney(amount: number, currency: string): string {
   }
 }
 
+const CAMPAIGNS_PER_PAGE = 6;
+
 export default function CampaignsPage() {
   const { merchant } = useAuth();
   const currency = merchant?.currency ?? "INR";
@@ -103,6 +119,13 @@ export default function CampaignsPage() {
   const [loading, setLoading] = useState(true);
   const [creatingMode, setCreatingMode] = useState(false);
 
+  // Campaign history search, filter & pagination
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState<CampaignStatusDto | "ALL">(
+    "ALL"
+  );
+  const [historyPage, setHistoryPage] = useState(1);
+
   // Multi-step creator state
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [name, setName] = useState("");
@@ -112,9 +135,13 @@ export default function CampaignsPage() {
   const [minVisits, setMinVisits] = useState("");
   const [minSpent, setMinSpent] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [headerText, setHeaderText] = useState("");
   const [templateBody, setTemplateBody] = useState(
     STARTER_TEMPLATES[0].body
   );
+  const [footerText, setFooterText] = useState("");
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [buttons, setButtons] = useState<CampaignButtonInput[]>([]);
   const [sendNow, setSendNow] = useState(true);
   const [scheduledLocal, setScheduledLocal] = useState("");
 
@@ -196,24 +223,61 @@ export default function CampaignsPage() {
     setMinVisits("");
     setMinSpent("");
     setTagsInput("");
+    setHeaderText("");
     setTemplateBody(STARTER_TEMPLATES[0].body);
+    setFooterText("");
+    setMediaUrl("");
+    setButtons([]);
     setSendNow(true);
     setScheduledLocal("");
     setError(null);
   }
 
+  function goToStep(target: 1 | 2 | 3 | 4) {
+    setError(null);
+    if (target > 1 && name.trim().length < 2) {
+      setError("Enter a campaign name (at least 2 characters) first.");
+      setStep(1);
+      return;
+    }
+    if (target > 3 && templateBody.trim().length < 3) {
+      setError("Enter a message body before continuing.");
+      setStep(3);
+      return;
+    }
+    setStep(target);
+  }
+
   async function handleLaunchCampaign() {
     setError(null);
+    if (name.trim().length < 2) {
+      setError("Campaign name is required.");
+      setStep(1);
+      return;
+    }
     const scheduledAt =
       !sendNow && scheduledLocal
         ? new Date(scheduledLocal).toISOString()
         : null;
+
+    const cleanedButtons = buttons
+      .map((b) => ({
+        ...b,
+        text: b.text.trim(),
+        url: b.url?.trim() || undefined,
+        phoneNumber: b.phoneNumber?.trim() || undefined,
+      }))
+      .filter((b) => b.text.length > 0);
 
     const parsed = CreateCampaignSchema.safeParse({
       name,
       channel,
       segmentFilter,
       templateBody,
+      headerText: headerText.trim() || null,
+      footerText: footerText.trim() || null,
+      mediaUrl: mediaUrl.trim() || null,
+      buttons: cleanedButtons,
       scheduledAt,
       sendNow,
     });
@@ -229,6 +293,7 @@ export default function CampaignsPage() {
         `Campaign "${res.data.campaign.name}" queued for ${res.data.queuedCount} customers!`
       );
       setCreatingMode(false);
+      setHistoryPage(1);
       resetCreator();
       await loadData();
     } catch (err) {
@@ -240,14 +305,54 @@ export default function CampaignsPage() {
     }
   }
 
-  const renderedPreview = templateBody
-    .replace(/\{\{\s*name\s*\}\}/gi, preview?.sampleRecipients[0]?.name || "Priya")
-    .replace(/\{\{\s*store\s*\}\}/gi, storeName)
-    .replace(/\{\{\s*points\s*\}\}/gi, "420");
+  const previewVars = {
+    customerName: preview?.sampleRecipients[0]?.name || "Priya",
+    storeName,
+    pointsBalance: 420,
+    cashbackBalance: 150,
+    visitCount: 6,
+    totalSpent: 4850,
+    lifecycleStage: preview?.sampleRecipients[0]?.lifecycleStage || "ACTIVE",
+    lastVisitAt: new Date(Date.now() - 12 * 24 * 3600 * 1000),
+    referralCode: "PRIYA10",
+    rewardLink: `rewards.store/${merchant?.slug ?? "demo"}`,
+    currency,
+  };
+  const renderedHeaderPreview = headerText.trim()
+    ? renderCampaignTemplate(headerText, previewVars)
+    : "";
+  const renderedPreview = renderCampaignTemplate(templateBody, previewVars);
+  const renderedFooterPreview = footerText.trim()
+    ? renderCampaignTemplate(footerText, previewVars)
+    : "";
 
   const totalSent = campaigns.reduce((s, c) => s + c.sentCount, 0);
   const totalVisited = campaigns.reduce((s, c) => s + c.visitedCount, 0);
   const totalRevenue = campaigns.reduce((s, c) => s + c.approxRevenueGain, 0);
+
+  const filteredCampaigns = campaigns.filter((c) => {
+    if (historyStatus !== "ALL" && c.status !== historyStatus) return false;
+    const q = historySearch.trim().toLowerCase();
+    if (q) {
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.templateBody.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredCampaigns.length / CAMPAIGNS_PER_PAGE)
+  );
+  const safePage = Math.min(historyPage, totalPages);
+  const paginatedCampaigns = filteredCampaigns.slice(
+    (safePage - 1) * CAMPAIGNS_PER_PAGE,
+    safePage * CAMPAIGNS_PER_PAGE
+  );
+  const eligibleReach = preview?.eligibleForChannel ?? 0;
+  const channelBalance = getChannelBalance(channel);
+  const hasInsufficientCredits = eligibleReach > channelBalance;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -333,12 +438,49 @@ export default function CampaignsPage() {
             </div>
           </div>
 
-          {/* Campaign Performance Table */}
+          {/* Campaign Performance Table with Search, Filter & Pagination */}
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <div className="border-b border-slate-100 px-5 py-3.5">
-              <h2 className="text-sm font-semibold text-slate-900">
-                Campaign History
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Campaign History
+                </h2>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {filteredCampaigns.length}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => {
+                      setHistorySearch(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    placeholder="Search campaigns..."
+                    className="w-44 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-800 outline-none focus:border-teal-600 focus:bg-white sm:w-56"
+                  />
+                </div>
+                <select
+                  value={historyStatus}
+                  onChange={(e) => {
+                    setHistoryStatus(
+                      e.target.value as CampaignStatusDto | "ALL"
+                    );
+                    setHistoryPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="SCHEDULED">Scheduled</option>
+                  <option value="SENDING">Sending</option>
+                  <option value="FAILED">Failed</option>
+                </select>
+              </div>
             </div>
 
             {loading ? (
@@ -364,81 +506,208 @@ export default function CampaignsPage() {
                   Launch First Campaign
                 </button>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Campaign</th>
-                      <th className="px-4 py-3">Channel</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Sent</th>
-                      <th className="px-4 py-3 text-right">Visited (7d)</th>
-                      <th className="px-4 py-3 text-right">Revenue Gain</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {campaigns.map((camp) => (
-                      <tr key={camp.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-slate-900">
-                            {camp.name}
-                          </p>
-                          <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
-                            {camp.templateBody}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs font-medium text-slate-700">
-                          {camp.channel.replace("_", " ")}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
-                            {camp.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-medium text-slate-700">
-                          {camp.sentCount}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-teal-700">
-                          {camp.visitedCount}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
-                          {formatMoney(camp.approxRevenueGain, currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            ) : filteredCampaigns.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-500">
+                No campaigns match your current search or filter.
               </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Campaign</th>
+                        <th className="px-4 py-3">Channel</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Sent</th>
+                        <th className="px-4 py-3 text-right">Visited (7d)</th>
+                        <th className="px-4 py-3 text-right">Revenue Gain</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {paginatedCampaigns.map((camp) => {
+                        const btnCount = Array.isArray(camp.buttons)
+                          ? camp.buttons.length
+                          : 0;
+                        return (
+                          <tr key={camp.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3.5">
+                              <div className="flex items-center gap-2">
+                                <p className="font-semibold text-slate-900">
+                                  {camp.name}
+                                </p>
+                                {camp.mediaUrl && (
+                                  <span
+                                    title="Includes Header Photo"
+                                    className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700"
+                                  >
+                                    <ImageIcon className="h-2.5 w-2.5" />
+                                    Photo
+                                  </span>
+                                )}
+                                {btnCount > 0 && (
+                                  <span
+                                    title={`${btnCount} button(s)`}
+                                    className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700"
+                                  >
+                                    <MousePointerClick className="h-2.5 w-2.5" />
+                                    {btnCount}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
+                                {camp.templateBody}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3.5 text-xs font-medium text-slate-700">
+                              {camp.channel.replace("_", " ")}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  camp.status === "FAILED"
+                                    ? "bg-rose-50 text-rose-700"
+                                    : camp.status === "SCHEDULED"
+                                      ? "bg-amber-50 text-amber-700"
+                                      : "bg-teal-50 text-teal-700"
+                                }`}
+                              >
+                                {camp.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-medium text-slate-700">
+                              {camp.sentCount}
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-semibold text-teal-700">
+                              {camp.visitedCount}
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
+                              {formatMoney(camp.approxRevenueGain, currency)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination Bar */}
+                {totalPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-xs text-slate-600">
+                    <span>
+                      Showing{" "}
+                      <strong>
+                        {(safePage - 1) * CAMPAIGNS_PER_PAGE + 1}–
+                        {Math.min(
+                          safePage * CAMPAIGNS_PER_PAGE,
+                          filteredCampaigns.length
+                        )}
+                      </strong>{" "}
+                      of <strong>{filteredCampaigns.length}</strong> campaigns
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() =>
+                          setHistoryPage((p) => Math.max(1, p - 1))
+                        }
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                      >
+                        Prev
+                      </button>
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                        (pageNum) => (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setHistoryPage(pageNum)}
+                            className={`h-7 min-w-[28px] rounded-md px-2 font-semibold ${
+                              pageNum === safePage
+                                ? "bg-teal-600 text-white"
+                                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {pageNum}
+                          </button>
+                        )
+                      )}
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() =>
+                          setHistoryPage((p) => Math.min(totalPages, p + 1))
+                        }
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </>
       ) : (
         /* Multi-Step Campaign Creator */
         <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          {/* Stepper */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
-            {[
-              { id: 1, label: "1. Channel & Name" },
-              { id: 2, label: "2. Audience Segment" },
-              { id: 3, label: "3. Message Template" },
-              { id: 4, label: "4. Schedule & Send" },
-            ].map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStep(s.id as 1 | 2 | 3 | 4)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  step === s.id
-                    ? "bg-teal-600 text-white"
-                    : step > s.id
-                      ? "bg-teal-50 text-teal-700"
-                      : "bg-slate-100 text-slate-500"
+          {/* Optimized Stepper + Live Cost/Reach Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: 1, label: "Channel & Name" },
+                { id: 2, label: "Audience Segment" },
+                { id: 3, label: "Message & Design" },
+                { id: 4, label: "Review & Launch" },
+              ].map((s) => {
+                const completed = step > s.id;
+                const active = step === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => goToStep(s.id as 1 | 2 | 3 | 4)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-teal-600 text-white shadow-xs"
+                        : completed
+                          ? "bg-teal-50 text-teal-800 hover:bg-teal-100"
+                          : "bg-slate-100 text-slate-500 hover:bg-slate-200/70"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                        active
+                          ? "bg-white text-teal-700"
+                          : completed
+                            ? "bg-teal-600 text-white"
+                            : "bg-slate-300 text-slate-700"
+                      }`}
+                    >
+                      {completed ? <Check className="h-2.5 w-2.5" /> : s.id}
+                    </span>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 text-xs">
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                Reach: <strong>{eligibleReach}</strong>
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-1 font-medium ${
+                  hasInsufficientCredits
+                    ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                    : "bg-teal-50 text-teal-800"
                 }`}
               >
-                {s.label}
-              </button>
-            ))}
+                Wallet: <strong>{channelBalance}</strong> credits
+              </span>
+            </div>
           </div>
 
           {error && (
@@ -636,9 +905,28 @@ export default function CampaignsPage() {
             </div>
           )}
 
-          {/* Step 3: Message Template + Live Phone Preview */}
+          {/* Step 3: Left WhatsApp Snapshot + Right Message Builder */}
           {step === 3 && (
             <div className="grid gap-6 lg:grid-cols-12">
+              {/* Left side: Live WhatsApp Snapshot */}
+              <div className="lg:col-span-5">
+                <div className="lg:sticky lg:top-4 space-y-2">
+                  <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Live WhatsApp Preview
+                  </p>
+                  <WhatsappPreviewCard
+                    storeName={storeName}
+                    subtitle={`${channel.replace("_", " ")} · Business Account`}
+                    headerText={renderedHeaderPreview}
+                    body={renderedPreview}
+                    footerText={renderedFooterPreview}
+                    mediaUrl={mediaUrl || null}
+                    buttons={buttons}
+                  />
+                </div>
+              </div>
+
+              {/* Right side: Header, Photo, Body, Variables, Footer, Buttons */}
               <div className="space-y-4 lg:col-span-7">
                 <div className="flex flex-wrap gap-2">
                   {STARTER_TEMPLATES.map((tpl) => (
@@ -654,116 +942,141 @@ export default function CampaignsPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Message Body
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Message Body *
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      {templateBody.length}/2000
+                    </span>
+                  </div>
                   <textarea
-                    rows={5}
+                    rows={4}
                     value={templateBody}
                     onChange={(e) => setTemplateBody(e.target.value)}
+                    placeholder="Write your main offer or update..."
                     className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 outline-none focus:border-teal-600"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                  <span>Insert variable:</span>
-                  {["{{name}}", "{{store}}", "{{points}}"].map((token) => (
-                    <button
-                      key={token}
-                      type="button"
-                      onClick={() =>
-                        setTemplateBody((prev) => `${prev} ${token}`.trim())
-                      }
-                      className="rounded bg-slate-100 px-2 py-1 font-mono text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
-                    >
-                      {token}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                <TemplateVariablesPicker
+                  onInsert={(token) =>
+                    setTemplateBody((prev) => `${prev} ${token}`.trim())
+                  }
+                />
 
-              <div className="lg:col-span-5">
-                <div className="mx-auto max-w-[290px] overflow-hidden rounded-[26px] border-[5px] border-slate-900 bg-[#ECE5DD] shadow-lg">
-                  <div className="bg-[#075E54] px-4 py-3 text-white">
-                    <p className="text-xs font-bold">{storeName}</p>
-                    <p className="text-[10px] text-white/75">
-                      {channel.replace("_", " ")} Preview
-                    </p>
-                  </div>
-                  <div className="min-h-[190px] p-4">
-                    <div className="rounded-xl rounded-tl-none bg-white p-3 text-xs leading-relaxed text-slate-800 shadow-xs">
-                      {renderedPreview || "Your message preview appears here..."}
-                    </div>
-                  </div>
-                </div>
+                <TemplateMediaButtonsEditor
+                  headerText={headerText}
+                  onHeaderTextChange={setHeaderText}
+                  mediaUrl={mediaUrl}
+                  onMediaUrlChange={setMediaUrl}
+                  footerText={footerText}
+                  onFooterTextChange={setFooterText}
+                  buttons={buttons}
+                  onButtonsChange={setButtons}
+                />
               </div>
             </div>
           )}
 
-          {/* Step 4: Schedule & Send */}
+          {/* Step 4: Review, Schedule & Launch */}
           {step === 4 && (
-            <div className="space-y-5">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs text-slate-500">Channel</p>
-                  <p className="mt-1 text-sm font-bold text-slate-900">
-                    {channel.replace("_", " ")}
-                  </p>
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-5 lg:col-span-7">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">Channel</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">
+                      {channel.replace("_", " ")}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">
+                      Recipients &amp; Cost
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-teal-700">
+                      {eligibleReach} credits
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">Available Wallet</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">
+                      {channelBalance} credits
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs text-slate-500">Recipients &amp; Cost</p>
-                  <p className="mt-1 text-sm font-bold text-teal-700">
-                    {preview?.eligibleForChannel ?? 0} credits
-                  </p>
+
+                {hasInsufficientCredits && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        Need <strong>{eligibleReach}</strong> credits, but only{" "}
+                        <strong>{channelBalance}</strong> available.
+                      </span>
+                    </div>
+                    <Link
+                      href="/dashboard"
+                      className="font-semibold text-amber-900 underline underline-offset-2"
+                    >
+                      Refill Credits →
+                    </Link>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSendNow(true)}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
+                      sendNow
+                        ? "border-teal-600 bg-teal-50 text-teal-800"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    <Send className="h-4 w-4" />
+                    Send Immediately
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSendNow(false)}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
+                      !sendNow
+                        ? "border-teal-600 bg-teal-50 text-teal-800"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    <Calendar className="h-4 w-4" />
+                    Schedule for Later
+                  </button>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs text-slate-500">Available Wallet</p>
-                  <p className="mt-1 text-sm font-bold text-slate-900">
-                    {getChannelBalance(channel)} credits
-                  </p>
-                </div>
+
+                {!sendNow && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Schedule Date &amp; Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={scheduledLocal}
+                      onChange={(e) => setScheduledLocal(e.target.value)}
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSendNow(true)}
-                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
-                    sendNow
-                      ? "border-teal-600 bg-teal-50 text-teal-800"
-                      : "border-slate-200 text-slate-600"
-                  }`}
-                >
-                  <Send className="h-4 w-4" />
-                  Send Immediately
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSendNow(false)}
-                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
-                    !sendNow
-                      ? "border-teal-600 bg-teal-50 text-teal-800"
-                      : "border-slate-200 text-slate-600"
-                  }`}
-                >
-                  <Calendar className="h-4 w-4" />
-                  Schedule for Later
-                </button>
+              <div className="lg:col-span-5">
+                <WhatsappPreviewCard
+                  storeName={storeName}
+                  subtitle={`${channel.replace("_", " ")} · Final Check`}
+                  headerText={renderedHeaderPreview}
+                  body={renderedPreview}
+                  footerText={renderedFooterPreview}
+                  mediaUrl={mediaUrl || null}
+                  buttons={buttons}
+                />
               </div>
-
-              {!sendNow && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Schedule Date &amp; Time
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={scheduledLocal}
-                    onChange={(e) => setScheduledLocal(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                  />
-                </div>
-              )}
             </div>
           )}
 
@@ -784,9 +1097,7 @@ export default function CampaignsPage() {
             {step < 4 ? (
               <button
                 type="button"
-                onClick={() =>
-                  setStep((s) => Math.min(4, s + 1) as 1 | 2 | 3 | 4)
-                }
+                onClick={() => goToStep((step + 1) as 1 | 2 | 3 | 4)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
               >
                 Next Step
@@ -795,7 +1106,7 @@ export default function CampaignsPage() {
             ) : (
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || hasInsufficientCredits}
                 onClick={() => void handleLaunchCampaign()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
               >

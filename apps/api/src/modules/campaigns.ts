@@ -91,7 +91,7 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
       const [merchant, recipients] = await Promise.all([
         prisma.merchant.findUnique({
           where: { id: merchantId },
-          select: { name: true },
+          select: { name: true, slug: true, currency: true },
         }),
         prisma.customer.findMany({
           where,
@@ -101,6 +101,12 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
             phone: true,
             email: true,
             pointsBalance: true,
+            cashbackBalance: true,
+            visitCount: true,
+            totalSpent: true,
+            lifecycleStage: true,
+            lastVisitAt: true,
+            referralCode: true,
           },
         }),
       ]);
@@ -137,11 +143,23 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
           channel: body.channel,
           segmentFilter: body.segmentFilter,
           templateBody: body.templateBody,
+          headerText: body.headerText || null,
+          footerText: body.footerText || null,
+          metaTemplateName: body.metaTemplateName || null,
+          mediaUrl: body.mediaUrl || null,
+          buttons: body.buttons ?? [],
           status: initialStatus,
           scheduledAt: scheduledDate,
           sentCount: recipients.length,
         },
       });
+
+      const customerPortalBase =
+        process.env.NEXT_PUBLIC_CUSTOMER_APP_URL?.replace(/\/$/, "") ||
+        "http://localhost:3001";
+      const rewardLink = merchant?.slug
+        ? `${customerPortalBase}/c/${merchant.slug}`
+        : customerPortalBase;
 
       const queuedRecipients: Array<{
         messageLogId: string;
@@ -149,6 +167,8 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
         customerName?: string | null;
         toPhone?: string | null;
         toEmail?: string | null;
+        headerText?: string | null;
+        footerText?: string | null;
         body: string;
       }> = [];
 
@@ -162,17 +182,32 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
             status: "QUEUED",
           },
         });
+        const vars = {
+          customerName: customer.name,
+          storeName: merchant?.name,
+          pointsBalance: customer.pointsBalance,
+          cashbackBalance: customer.cashbackBalance,
+          visitCount: customer.visitCount,
+          totalSpent: customer.totalSpent,
+          lifecycleStage: customer.lifecycleStage,
+          lastVisitAt: customer.lastVisitAt,
+          referralCode: customer.referralCode,
+          rewardLink,
+          currency: merchant?.currency,
+        };
         queuedRecipients.push({
           messageLogId: log.id,
           customerId: customer.id,
           customerName: customer.name,
           toPhone: customer.phone,
           toEmail: customer.email,
-          body: renderMessageTemplate(body.templateBody, {
-            customerName: customer.name,
-            storeName: merchant?.name,
-            pointsBalance: customer.pointsBalance,
-          }),
+          headerText: body.headerText
+            ? renderMessageTemplate(body.headerText, vars)
+            : null,
+          footerText: body.footerText
+            ? renderMessageTemplate(body.footerText, vars)
+            : null,
+          body: renderMessageTemplate(body.templateBody, vars),
         });
       }
 
@@ -183,6 +218,11 @@ export async function registerCampaignRoutes(app: FastifyInstance) {
             campaignId: campaign.id,
             channel: body.channel,
             merchantName: merchant?.name ?? "Expand Business Store",
+            headerText: body.headerText || null,
+            footerText: body.footerText || null,
+            metaTemplateName: body.metaTemplateName || null,
+            mediaUrl: body.mediaUrl || null,
+            buttons: body.buttons ?? [],
             recipients: queuedRecipients,
           },
           delayMs

@@ -5,12 +5,15 @@ import {
   MessageChannel,
   prisma,
 } from "@business-expand/db";
-import type { AutoCampaignTriggerDto } from "@business-expand/shared";
+import type {
+  AutoCampaignTriggerDto,
+  CampaignButtonInput,
+} from "@business-expand/shared";
 import { enqueueCampaignDispatchJob } from "../lib/queues.js";
 import { renderMessageTemplate } from "./campaign.service.js";
 
 export const DEFAULT_AUTO_CAMPAIGN_TEMPLATES: Record<
-  AutoCampaignTriggerDto,
+  Exclude<AutoCampaignTriggerDto, "CUSTOM">,
   {
     channel: MessageChannel;
     delayHours: number;
@@ -68,8 +71,8 @@ const ALL_TRIGGERS: AutoCampaignTrigger[] = [
  */
 export async function ensureDefaultAutoCampaigns(merchantId: string) {
   for (const trigger of ALL_TRIGGERS) {
-    const existing = await prisma.autoCampaign.findUnique({
-      where: { merchantId_trigger: { merchantId, trigger } },
+    const existing = await prisma.autoCampaign.findFirst({
+      where: { merchantId, trigger },
     });
     if (!existing) {
       const defaults = DEFAULT_AUTO_CAMPAIGN_TEMPLATES[trigger];
@@ -102,12 +105,10 @@ export async function triggerAutoCampaignEvent(params: {
   customerId: string;
   trigger: "WELCOME" | "POST_VISIT";
 }): Promise<{ dispatched: boolean }> {
-  const autoCampaign = await prisma.autoCampaign.findUnique({
+  const autoCampaign = await prisma.autoCampaign.findFirst({
     where: {
-      merchantId_trigger: {
-        merchantId: params.merchantId,
-        trigger: params.trigger,
-      },
+      merchantId: params.merchantId,
+      trigger: params.trigger,
     },
   });
 
@@ -125,11 +126,17 @@ export async function triggerAutoCampaignEvent(params: {
         email: true,
         isPhoneValid: true,
         pointsBalance: true,
+        cashbackBalance: true,
+        visitCount: true,
+        totalSpent: true,
+        lifecycleStage: true,
+        lastVisitAt: true,
+        referralCode: true,
       },
     }),
     prisma.merchant.findUnique({
       where: { id: params.merchantId },
-      select: { name: true },
+      select: { name: true, slug: true, currency: true },
     }),
   ]);
 
@@ -156,11 +163,32 @@ export async function triggerAutoCampaignEvent(params: {
     throw err;
   }
 
-  const renderedBody = renderMessageTemplate(autoCampaign.templateBody, {
+  const customerPortalBase =
+    process.env.NEXT_PUBLIC_CUSTOMER_APP_URL?.replace(/\/$/, "") ||
+    "http://localhost:3001";
+  const rewardLink = merchant?.slug
+    ? `${customerPortalBase}/c/${merchant.slug}`
+    : customerPortalBase;
+  const templateVars = {
     customerName: customer.name,
     storeName: merchant?.name,
     pointsBalance: customer.pointsBalance,
-  });
+    cashbackBalance: customer.cashbackBalance,
+    visitCount: customer.visitCount,
+    totalSpent: customer.totalSpent,
+    lifecycleStage: customer.lifecycleStage,
+    lastVisitAt: customer.lastVisitAt,
+    referralCode: customer.referralCode,
+    rewardLink,
+    currency: merchant?.currency,
+  };
+  const renderedBody = renderMessageTemplate(autoCampaign.templateBody, templateVars);
+  const renderedHeader = autoCampaign.headerText
+    ? renderMessageTemplate(autoCampaign.headerText, templateVars)
+    : null;
+  const renderedFooter = autoCampaign.footerText
+    ? renderMessageTemplate(autoCampaign.footerText, templateVars)
+    : null;
 
   const log = await prisma.messageLog.create({
     data: {
@@ -178,10 +206,18 @@ export async function triggerAutoCampaignEvent(params: {
       autoCampaignId: autoCampaign.id,
       channel: autoCampaign.channel,
       merchantName: merchant?.name ?? "Expand Business Store",
+      headerText: renderedHeader,
+      footerText: renderedFooter,
+      metaTemplateName: autoCampaign.metaTemplateName,
+      mediaUrl: autoCampaign.mediaUrl,
+      buttons: Array.isArray(autoCampaign.buttons)
+        ? (autoCampaign.buttons as CampaignButtonInput[])
+        : [],
       recipients: [
         {
           messageLogId: log.id,
           customerId: customer.id,
+          customerName: customer.name,
           toPhone: customer.phone,
           toEmail: customer.email,
           body: renderedBody,

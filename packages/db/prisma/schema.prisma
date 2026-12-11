@@ -33,6 +33,7 @@ model Merchant {
   currency        String   @default("INR")
   timezone        String   @default("Asia/Kolkata")
   googleReviewUrl String?
+  address         String?
   posApiKey       String   @unique @default(cuid())
   referralConfig  Json?
   createdAt       DateTime @default(now())
@@ -240,6 +241,11 @@ model Campaign {
   channel              MessageChannel
   segmentFilter        Json
   templateBody         String
+  headerText           String?
+  footerText           String?
+  metaTemplateName     String?
+  mediaUrl             String?
+  buttons              Json?
   status               CampaignStatus @default(DRAFT)
   scheduledAt          DateTime?
   sentCount            Int            @default(0)
@@ -257,6 +263,7 @@ enum AutoCampaignTrigger {
   ANNIVERSARY
   WIN_BACK
   POST_VISIT
+  CUSTOM
 }
 
 model AutoCampaign {
@@ -264,18 +271,25 @@ model AutoCampaign {
   merchantId        String
   merchant          Merchant            @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   trigger           AutoCampaignTrigger
+  name              String?
+  triggerRule       String?
   channel           MessageChannel      @default(WHATSAPP_MARKETING)
   isActive          Boolean             @default(false)
   delayHours        Int                 @default(0)
-  inactivityDays    Int? // used for WIN_BACK
+  inactivityDays    Int? // used for WIN_BACK or CUSTOM inactivity
   templateBody      String
+  headerText        String?
+  footerText        String?
+  metaTemplateName  String?
+  mediaUrl          String?
+  buttons           Json?
   visitedCount      Int                 @default(0)
   approxRevenueGain Float               @default(0)
   updatedAt         DateTime            @updatedAt
 
   messageLogs MessageLog[]
 
-  @@unique([merchantId, trigger])
+  @@index([merchantId, trigger])
 }
 
 model MessageLog {
@@ -315,6 +329,10 @@ model WhatsappMessage {
   conversation   WhatsappConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   direction      String // INBOUND | OUTBOUND
   body           String
+  headerText     String?
+  footerText     String?
+  mediaUrl       String?
+  buttons        Json?
   providerMsgId  String?
   createdAt      DateTime             @default(now())
 }
@@ -331,9 +349,11 @@ model Feedback {
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   rating     Int // 1 to 5
   comment    String?
-  routedTo   String    @default("INTERNAL") // GOOGLE_REVIEW | INTERNAL
-  isResolved Boolean   @default(false)
-  createdAt  DateTime  @default(now())
+  routedTo       String    @default("INTERNAL") // GOOGLE_REVIEW | INTERNAL
+  isResolved     Boolean   @default(false)
+  resolutionNote String?
+  repliedAt      DateTime?
+  createdAt      DateTime  @default(now())
 }
 
 model QrCode {

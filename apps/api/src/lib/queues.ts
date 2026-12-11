@@ -1,6 +1,9 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import type { CreditChannelDto } from "@business-expand/shared";
+import type {
+  CampaignButtonInput,
+  CreditChannelDto,
+} from "@business-expand/shared";
 
 export const QUEUES = {
   CAMPAIGN_DISPATCH: "campaign-dispatch",
@@ -30,6 +33,11 @@ export interface CampaignDispatchJobPayload {
   autoCampaignId?: string;
   channel: CreditChannelDto;
   merchantName: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  metaTemplateName?: string | null;
+  mediaUrl?: string | null;
+  buttons?: CampaignButtonInput[];
   recipients: Array<{
     messageLogId: string;
     customerId: string;
@@ -47,6 +55,7 @@ export interface DirectWhatsappJobPayload {
   channel: "WHATSAPP_UTILITY" | "WHATSAPP_MARKETING";
   toPhone: string;
   body: string;
+  mediaUrl?: string | null;
   useTemplate?: boolean;
   customerName?: string | null;
   storeName?: string;

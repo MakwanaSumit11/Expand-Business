@@ -72,6 +72,7 @@ export const UpdateMerchantSchema = z.object({
   currency: z.string().trim().min(3).max(5).default("INR"),
   timezone: z.string().trim().min(2).max(64).default("Asia/Kolkata"),
   googleReviewUrl: optionalUrlSchema,
+  address: z.string().trim().max(240).optional().nullable(),
 });
 export type UpdateMerchantInput = z.infer<typeof UpdateMerchantSchema>;
 
@@ -85,6 +86,7 @@ export interface MerchantDto {
   currency: string;
   timezone: string;
   googleReviewUrl: string | null;
+  address?: string | null;
   posApiKey: string;
   businessHours: BusinessHoursItemDto[];
 }
@@ -218,7 +220,10 @@ export const CashbackTierSchema = z
   .object({
     minLifetimeSpend: z.coerce.number().nonnegative().optional(),
     minLifetimeSpent: z.coerce.number().nonnegative().optional(),
-    percent: z.coerce.number().min(0.5).max(50),
+    percent: z.coerce
+      .number()
+      .min(0.5, "Cashback percentage must be at least 0.5%")
+      .max(100, "Cashback percentage cannot exceed 100%"),
   })
   .transform((tier) => ({
     minLifetimeSpend: tier.minLifetimeSpend ?? tier.minLifetimeSpent ?? 0,
@@ -227,7 +232,11 @@ export const CashbackTierSchema = z
 export type CashbackTierDto = z.infer<typeof CashbackTierSchema>;
 
 export const LoyaltyRulesConfigSchema = z.object({
-  percent: z.coerce.number().min(0.5).max(50).optional(),
+  percent: z.coerce
+    .number()
+    .min(0.5, "Cashback percentage must be at least 0.5%")
+    .max(100, "Cashback percentage cannot exceed 100%")
+    .optional(),
   tiers: z.array(CashbackTierSchema).optional(),
   spendUnit: z.coerce.number().positive().optional(),
   pointsPerUnit: z.coerce.number().int().positive().optional(),
@@ -420,6 +429,12 @@ export interface DashboardHighlightsDto {
   customers: number;
   rewardsRedeemed: number;
   hasBusinessHours: boolean;
+  previous?: {
+    sales: number;
+    orders: number;
+    customers: number;
+    rewardsRedeemed: number;
+  };
 }
 
 export interface TrendBucketDto {
@@ -651,11 +666,35 @@ export const CampaignSegmentFilterSchema = z.object({
 });
 export type CampaignSegmentFilterInput = z.infer<typeof CampaignSegmentFilterSchema>;
 
+export const CampaignButtonTypeSchema = z.enum([
+  "QUICK_REPLY",
+  "URL",
+  "PHONE_NUMBER",
+]);
+export type CampaignButtonTypeDto = z.infer<typeof CampaignButtonTypeSchema>;
+
+export const CampaignButtonSchema = z.object({
+  type: CampaignButtonTypeSchema,
+  text: z
+    .string()
+    .trim()
+    .min(1, "Button label is required")
+    .max(25, "Button label max 25 characters"),
+  url: z.string().trim().max(500).optional().nullable(),
+  phoneNumber: z.string().trim().max(25).optional().nullable(),
+});
+export type CampaignButtonInput = z.infer<typeof CampaignButtonSchema>;
+
 export const CreateCampaignSchema = z.object({
   name: z.string().trim().min(2, "Campaign name is required").max(120),
   channel: CreditChannelSchema,
   segmentFilter: CampaignSegmentFilterSchema.default({}),
   templateBody: z.string().trim().min(3, "Message template is required").max(2000),
+  headerText: z.string().trim().max(120).optional().nullable(),
+  footerText: z.string().trim().max(120).optional().nullable(),
+  metaTemplateName: z.string().trim().max(120).optional().nullable(),
+  mediaUrl: z.string().trim().max(2_500_000).optional().nullable(),
+  buttons: z.array(CampaignButtonSchema).max(3, "Maximum 3 buttons allowed").default([]),
   scheduledAt: z.string().datetime().optional().nullable(),
   sendNow: z.boolean().default(true),
 });
@@ -675,6 +714,11 @@ export interface CampaignDto {
   channel: CreditChannelDto;
   segmentFilter: CampaignSegmentFilterInput;
   templateBody: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  metaTemplateName?: string | null;
+  mediaUrl: string | null;
+  buttons: CampaignButtonInput[] | null;
   status: CampaignStatusDto;
   scheduledAt: string | null;
   sentCount: number;
@@ -710,16 +754,41 @@ export const AutoCampaignTriggerSchema = z.enum([
   "ANNIVERSARY",
   "WIN_BACK",
   "POST_VISIT",
+  "CUSTOM",
 ]);
 export type AutoCampaignTriggerDto = z.infer<typeof AutoCampaignTriggerSchema>;
 
+export const CreateAutoCampaignSchema = z.object({
+  name: z.string().trim().min(2, "Automation name is required").max(120),
+  triggerRule: z.string().trim().max(120).optional().nullable(),
+  channel: CreditChannelSchema.default("WHATSAPP_MARKETING"),
+  isActive: z.boolean().default(true),
+  delayHours: z.coerce.number().int().min(0).max(720).default(0),
+  inactivityDays: z.coerce.number().int().min(7).max(365).optional().nullable(),
+  templateBody: z.string().trim().min(3, "Template message is required").max(2000),
+  headerText: z.string().trim().max(120).optional().nullable(),
+  footerText: z.string().trim().max(120).optional().nullable(),
+  metaTemplateName: z.string().trim().max(120).optional().nullable(),
+  mediaUrl: z.string().trim().max(2_500_000).optional().nullable(),
+  buttons: z.array(CampaignButtonSchema).max(3, "Maximum 3 buttons allowed").default([]),
+});
+export type CreateAutoCampaignInput = z.infer<typeof CreateAutoCampaignSchema>;
+
 export const UpdateAutoCampaignSchema = z.object({
+  id: z.string().min(1).optional(),
   trigger: AutoCampaignTriggerSchema,
+  name: z.string().trim().max(120).optional().nullable(),
+  triggerRule: z.string().trim().max(120).optional().nullable(),
   channel: CreditChannelSchema.default("WHATSAPP_MARKETING"),
   isActive: z.boolean(),
   delayHours: z.coerce.number().int().min(0).max(720).default(0),
   inactivityDays: z.coerce.number().int().min(7).max(365).optional().nullable(),
   templateBody: z.string().trim().min(3, "Template message is required").max(2000),
+  headerText: z.string().trim().max(120).optional().nullable(),
+  footerText: z.string().trim().max(120).optional().nullable(),
+  metaTemplateName: z.string().trim().max(120).optional().nullable(),
+  mediaUrl: z.string().trim().max(2_500_000).optional().nullable(),
+  buttons: z.array(CampaignButtonSchema).max(3, "Maximum 3 buttons allowed").default([]),
 });
 export type UpdateAutoCampaignInput = z.infer<typeof UpdateAutoCampaignSchema>;
 
@@ -727,11 +796,18 @@ export interface AutoCampaignDto {
   id: string;
   merchantId: string;
   trigger: AutoCampaignTriggerDto;
+  name?: string | null;
+  triggerRule?: string | null;
   channel: CreditChannelDto;
   isActive: boolean;
   delayHours: number;
   inactivityDays: number | null;
   templateBody: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  metaTemplateName?: string | null;
+  mediaUrl: string | null;
+  buttons: CampaignButtonInput[] | null;
   visitedCount: number;
   approxRevenueGain: number;
   updatedAt: string;
@@ -739,6 +815,7 @@ export interface AutoCampaignDto {
 
 export const SendWhatsappMessageSchema = z.object({
   body: z.string().trim().min(1, "Message cannot be empty").max(2000),
+  mediaUrl: z.string().trim().max(2_500_000).optional().nullable(),
   channel: z
     .enum(["WHATSAPP_UTILITY", "WHATSAPP_MARKETING"])
     .default("WHATSAPP_UTILITY"),
@@ -750,6 +827,10 @@ export interface WhatsappMessageDto {
   conversationId: string;
   direction: "INBOUND" | "OUTBOUND";
   body: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  mediaUrl?: string | null;
+  buttons?: CampaignButtonInput[] | null;
   providerMsgId: string | null;
   createdAt: string;
 }
@@ -785,6 +866,8 @@ export interface FeedbackItemDto {
   comment: string | null;
   routedTo: "GOOGLE_REVIEW" | "INTERNAL";
   isResolved: boolean;
+  resolutionNote?: string | null;
+  repliedAt?: string | null;
   createdAt: string;
 }
 
@@ -800,8 +883,22 @@ export interface FeedbackSummaryDto {
 
 export const ResolveFeedbackSchema = z.object({
   isResolved: z.boolean().default(true),
+  resolutionNote: z.string().trim().max(1000).optional().nullable(),
 });
 export type ResolveFeedbackInput = z.infer<typeof ResolveFeedbackSchema>;
+
+export const ReplyFeedbackSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(2, "Please write a message to send or log")
+    .max(1000),
+  markResolved: z.boolean().default(true),
+  channel: z
+    .enum(["WHATSAPP_UTILITY", "WHATSAPP_MARKETING"])
+    .default("WHATSAPP_UTILITY"),
+});
+export type ReplyFeedbackInput = z.infer<typeof ReplyFeedbackSchema>;
 
 export interface PublicFeedbackResponseDto {
   feedback: {

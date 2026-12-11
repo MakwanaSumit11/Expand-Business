@@ -106,6 +106,7 @@ function SettingsContent() {
   const [currency, setCurrency] = useState("INR");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [address, setAddress] = useState("");
   const [hours, setHours] = useState<BusinessHoursItemDto[]>(buildDefaultHours);
 
   const [loading, setLoading] = useState(true);
@@ -149,6 +150,7 @@ function SettingsContent() {
         setCurrency(m.currency || "INR");
         setTimezone(m.timezone || "Asia/Kolkata");
         setGoogleReviewUrl(m.googleReviewUrl ?? "");
+        setAddress(m.address ?? "");
         if (m.businessHours?.length === 7) {
           setHours([...m.businessHours].sort((a, b) => a.dayOfWeek - b.dayOfWeek));
         }
@@ -213,6 +215,7 @@ function SettingsContent() {
       currency,
       timezone,
       googleReviewUrl,
+      address: address.trim() || null,
     });
     if (!parsed.success) {
       setBrandFeedback({
@@ -554,6 +557,20 @@ function SettingsContent() {
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Store Address (shown on QR Standees)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="e.g. 42 MG Road, Indiranagar, Bengaluru"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+                  />
                 </div>
 
                 <div>

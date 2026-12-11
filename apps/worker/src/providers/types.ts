@@ -1,4 +1,7 @@
-import type { CreditChannelDto } from "@business-expand/shared";
+import type {
+  CampaignButtonInput,
+  CreditChannelDto,
+} from "@business-expand/shared";
 
 export interface ProviderSendRequest {
   channel: CreditChannelDto;
@@ -6,6 +9,11 @@ export interface ProviderSendRequest {
   toEmail?: string | null;
   subject?: string;
   body: string;
+  headerText?: string | null;
+  footerText?: string | null;
+  metaTemplateName?: string | null;
+  mediaUrl?: string | null;
+  buttons?: CampaignButtonInput[];
   useTemplate?: boolean;
   customerName?: string | null;
   storeName?: string;

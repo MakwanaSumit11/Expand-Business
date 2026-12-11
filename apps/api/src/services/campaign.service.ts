@@ -1,7 +1,9 @@
 import { Prisma, prisma } from "@business-expand/db";
-import type {
-  CampaignSegmentFilterInput,
-  CreditChannelDto,
+import {
+  renderCampaignTemplate,
+  type CampaignSegmentFilterInput,
+  type CreditChannelDto,
+  type TemplateRenderVars,
 } from "@business-expand/shared";
 
 /**
@@ -40,16 +42,9 @@ export function buildAudienceWhere(
 
 export function renderMessageTemplate(
   templateBody: string,
-  vars: {
-    customerName?: string | null;
-    storeName?: string | null;
-    pointsBalance?: number;
-  }
+  vars: TemplateRenderVars
 ): string {
-  return templateBody
-    .replace(/\{\{\s*name\s*\}\}/gi, vars.customerName?.trim() || "there")
-    .replace(/\{\{\s*store\s*\}\}/gi, vars.storeName?.trim() || "our store")
-    .replace(/\{\{\s*points\s*\}\}/gi, String(vars.pointsBalance ?? 0));
+  return renderCampaignTemplate(templateBody, vars);
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   Coins,
   Footprints,
   Gift,
+  Pencil,
   Percent,
   Plus,
   Power,
@@ -85,10 +86,11 @@ export default function LoyaltyPage() {
   const [pointsPerVisit, setPointsPerVisit] = useState("25");
   const [rewards, setRewards] = useState<LoyaltyRewardTierDto[]>([]);
 
-  // Quick add reward state
+  // Quick add / edit reward state
   const [newRewardTitle, setNewRewardTitle] = useState("");
   const [newRewardPoints, setNewRewardPoints] = useState("150");
   const [newRewardDesc, setNewRewardDesc] = useState("");
+  const [editingRewardId, setEditingRewardId] = useState<string | null>(null);
 
   const applyProgramToEditor = useCallback((p: LoyaltyProgramDto) => {
     setType(p.type);
@@ -239,28 +241,98 @@ export default function LoyaltyPage() {
     }
   }
 
-  function handleAddReward() {
+  function handleAddOrSaveReward() {
     if (!newRewardTitle.trim()) return;
     const cost = Math.max(1, Number(newRewardPoints) || 100);
-    setRewards((prev) => [
-      ...prev,
-      {
-        id: `rew_${Date.now()}`,
-        title: newRewardTitle.trim(),
-        pointsCost: cost,
-        description: newRewardDesc.trim() || undefined,
-      },
-    ]);
+    if (editingRewardId) {
+      setRewards((prev) =>
+        prev.map((r) =>
+          r.id === editingRewardId
+            ? {
+                ...r,
+                title: newRewardTitle.trim(),
+                pointsCost: cost,
+                description: newRewardDesc.trim() || undefined,
+              }
+            : r
+        )
+      );
+      setEditingRewardId(null);
+    } else {
+      setRewards((prev) => [
+        ...prev,
+        {
+          id: `rew_${Date.now()}`,
+          title: newRewardTitle.trim(),
+          pointsCost: cost,
+          description: newRewardDesc.trim() || undefined,
+        },
+      ]);
+    }
     setNewRewardTitle("");
     setNewRewardPoints("150");
     setNewRewardDesc("");
   }
 
+  function startEditReward(reward: LoyaltyRewardTierDto) {
+    setEditingRewardId(reward.id);
+    setNewRewardTitle(reward.title);
+    setNewRewardPoints(String(reward.pointsCost));
+    setNewRewardDesc(reward.description ?? "");
+  }
+
+  function applyRewardPreset(title: string, pointsCost: number, description: string) {
+    setRewards((prev) => {
+      if (prev.some((r) => r.title.toLowerCase() === title.toLowerCase())) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: `rew_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          pointsCost,
+          description,
+        },
+      ];
+    });
+  }
+
   function removeReward(id: string) {
     setRewards((prev) => prev.filter((r) => r.id !== id));
+    if (editingRewardId === id) {
+      setEditingRewardId(null);
+      setNewRewardTitle("");
+      setNewRewardPoints("150");
+      setNewRewardDesc("");
+    }
+  }
+
+  function handleBasicPercentChange(raw: string) {
+    if (raw === "") {
+      setPercent("");
+      return;
+    }
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > 100) {
+      setPercent("100");
+      setFeedback({
+        type: "error",
+        text: "Cashback percentage cannot exceed 100%.",
+      });
+      return;
+    }
+    setPercent(raw);
   }
 
   function updateTier(index: number, patch: Partial<CashbackTierDto>) {
+    if (patch.percent !== undefined && patch.percent > 100) {
+      patch = { ...patch, percent: 100 };
+      setFeedback({
+        type: "error",
+        text: "Cashback percentage cannot exceed 100%.",
+      });
+    }
     setTiers((prev) =>
       prev.map((tier, idx) => (idx === index ? { ...tier, ...patch } : tier))
     );
@@ -271,7 +343,7 @@ export default function LoyaltyPage() {
     const lastPct = tiers[tiers.length - 1]?.percent ?? 5;
     setTiers((prev) => [
       ...prev,
-      { minLifetimeSpend: lastMin + 5000, percent: Math.min(50, lastPct + 3) },
+      { minLifetimeSpend: lastMin + 5000, percent: Math.min(100, lastPct + 3) },
     ]);
   }
 
@@ -364,21 +436,28 @@ export default function LoyaltyPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+          <button
+            type="button"
+            onClick={() => setIsActive((v) => !v)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all ${
+              isActive
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+              }`}
             />
             <span>{isActive ? "Program Active" : "Program Paused"}</span>
-          </label>
+          </button>
 
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700 disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : "Save Loyalty Program"}
@@ -421,9 +500,9 @@ export default function LoyaltyPage() {
                   handleSelectType(mode.type);
                 }
               }}
-              className={`flex cursor-pointer flex-col items-start rounded-2xl border p-5 text-left transition-all ${
+              className={`group flex cursor-pointer flex-col items-start rounded-2xl border p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                 selected
-                  ? "border-teal-600 bg-teal-50/50 ring-2 ring-teal-100"
+                  ? "border-teal-600 bg-gradient-to-br from-white via-teal-50/40 to-cyan-50/60 ring-2 ring-teal-100 shadow-sm"
                   : "border-slate-200 bg-white hover:border-slate-300"
               }`}
             >
@@ -502,9 +581,20 @@ export default function LoyaltyPage() {
         <div className="space-y-6 lg:col-span-7">
           {/* Earning Rules Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h3 className="text-base font-semibold text-slate-900">
-              Earning Rules
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">
+                Earning Rules
+              </h3>
+              <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700">
+                {type === "CASHBACK"
+                  ? cashbackMode === "BASIC"
+                    ? `${Math.min(100, Number(percent) || 0)}% Cashback Rate`
+                    : `Up to ${Math.min(100, Math.max(...tiers.map((t) => t.percent)))}% Tiered Cashback`
+                  : type === "VISIT_MADE"
+                    ? `${pointsPerVisit || 25} pts / visit`
+                    : `${pointsPerUnit || 10} pts / ${currency} ${spendUnit || 100}`}
+              </span>
+            </div>
 
             {type === "CASHBACK" && (
               <div className="mt-4 space-y-5">
@@ -536,24 +626,24 @@ export default function LoyaltyPage() {
                 {cashbackMode === "BASIC" ? (
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                      Cashback Percentage (%)
+                      Cashback Percentage (% · Max 100%)
                     </label>
                     <input
                       type="number"
                       min="0.5"
-                      max="50"
+                      max="100"
                       step="0.5"
                       value={percent}
-                      onChange={(e) => setPercent(e.target.value)}
+                      onChange={(e) => handleBasicPercentChange(e.target.value)}
                       className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
                     />
                     <p className="mt-1.5 text-xs text-slate-500">
                       Example: On a {currency} 1,000 bill, customer gets{" "}
                       <strong>
                         {currency}{" "}
-                        {((1000 * (Number(percent) || 0)) / 100).toFixed(0)}
+                        {((1000 * Math.min(100, Number(percent) || 0)) / 100).toFixed(0)}
                       </strong>{" "}
-                      in cashback.
+                      in cashback (capped at 100%).
                     </p>
                   </div>
                 ) : (
@@ -592,16 +682,19 @@ export default function LoyaltyPage() {
                             />
                           </div>
                           <div className="flex items-center gap-2 text-xs text-slate-600">
-                            <span>Cashback %</span>
+                            <span>Cashback % (max 100)</span>
                             <input
                               type="number"
                               min="0.5"
-                              max="50"
+                              max="100"
                               step="0.5"
                               value={tier.percent}
                               onChange={(e) =>
                                 updateTier(idx, {
-                                  percent: Number(e.target.value) || 1,
+                                  percent: Math.min(
+                                    100,
+                                    Number(e.target.value) || 1
+                                  ),
                                 })
                               }
                               className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900"
@@ -698,11 +791,34 @@ export default function LoyaltyPage() {
               <Gift className="h-5 w-5 text-teal-600" />
             </div>
 
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500">
+                Quick presets:
+              </span>
+              {[
+                { title: "Free Coffee / Drink", pts: 100, desc: "Complimentary beverage" },
+                { title: "Free Dessert", pts: 150, desc: "Any dessert on the house" },
+                { title: `${currency} 100 Off`, pts: 200, desc: "Valid on orders above 499" },
+                { title: "10% VIP Discount", pts: 120, desc: "Applicable on total bill" },
+              ].map((preset) => (
+                <button
+                  key={preset.title}
+                  type="button"
+                  onClick={() =>
+                    applyRewardPreset(preset.title, preset.pts, preset.desc)
+                  }
+                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                >
+                  + {preset.title} ({preset.pts} pts)
+                </button>
+              ))}
+            </div>
+
             <div className="mt-4 space-y-2.5">
               {rewards.map((reward) => (
                 <div
                   key={reward.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-teal-200 hover:bg-white"
                 >
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
@@ -714,10 +830,18 @@ export default function LoyaltyPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700">
                       {reward.pointsCost} pts
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => startEditReward(reward)}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      title="Edit reward"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => removeReward(reward.id)}
@@ -756,11 +880,11 @@ export default function LoyaltyPage() {
               />
               <button
                 type="button"
-                onClick={handleAddReward}
+                onClick={handleAddOrSaveReward}
                 className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:col-span-2"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add
+                {editingRewardId ? "Update" : "Add"}
               </button>
             </div>
           </div>

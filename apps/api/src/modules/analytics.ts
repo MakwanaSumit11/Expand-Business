@@ -57,29 +57,53 @@ async function computeHighlightsForMerchant(
 
   const cutoffHour = resolveBusinessCutoffHour(businessHours);
   const { start, end } = getBusinessDayWindow(day, cutoffHour, now);
+  const prevStart = new Date(start);
+  prevStart.setDate(prevStart.getDate() - 1);
 
-  const [orders, rewardsRedeemed] = await Promise.all([
-    prisma.order.findMany({
-      where: {
-        merchantId,
-        orderedAt: { gte: start, lt: end },
-      },
-      select: { amount: true, customerId: true },
-    }),
-    prisma.loyaltyTransaction.count({
-      where: {
-        merchantId,
-        txType: { in: ["REDEEM", "CASHBACK_REDEEM"] },
-        createdAt: { gte: start, lt: end },
-      },
-    }),
-  ]);
+  const [orders, rewardsRedeemed, prevOrders, prevRewardsRedeemed] =
+    await Promise.all([
+      prisma.order.findMany({
+        where: {
+          merchantId,
+          orderedAt: { gte: start, lt: end },
+        },
+        select: { amount: true, customerId: true },
+      }),
+      prisma.loyaltyTransaction.count({
+        where: {
+          merchantId,
+          txType: { in: ["REDEEM", "CASHBACK_REDEEM"] },
+          createdAt: { gte: start, lt: end },
+        },
+      }),
+      prisma.order.findMany({
+        where: {
+          merchantId,
+          orderedAt: { gte: prevStart, lt: start },
+        },
+        select: { amount: true, customerId: true },
+      }),
+      prisma.loyaltyTransaction.count({
+        where: {
+          merchantId,
+          txType: { in: ["REDEEM", "CASHBACK_REDEEM"] },
+          createdAt: { gte: prevStart, lt: start },
+        },
+      }),
+    ]);
 
   let sales = 0;
   const distinctCustomers = new Set<string>();
   for (const ord of orders) {
     sales += ord.amount;
     if (ord.customerId) distinctCustomers.add(ord.customerId);
+  }
+
+  let prevSales = 0;
+  const prevDistinctCustomers = new Set<string>();
+  for (const ord of prevOrders) {
+    prevSales += ord.amount;
+    if (ord.customerId) prevDistinctCustomers.add(ord.customerId);
   }
 
   return {
@@ -89,6 +113,12 @@ async function computeHighlightsForMerchant(
     customers: distinctCustomers.size,
     rewardsRedeemed,
     hasBusinessHours: businessHours.length > 0,
+    previous: {
+      sales: Number(prevSales.toFixed(2)),
+      orders: prevOrders.length,
+      customers: prevDistinctCustomers.size,
+      rewardsRedeemed: prevRewardsRedeemed,
+    },
   };
 }
 

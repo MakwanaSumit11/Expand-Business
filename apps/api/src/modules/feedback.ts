@@ -1,6 +1,7 @@
-import { prisma } from "@business-expand/db";
+import { deductCreditsAtomic, prisma } from "@business-expand/db";
 import {
   normalizePhone,
+  ReplyFeedbackSchema,
   ResolveFeedbackSchema,
   SubmitFeedbackSchema,
   type FeedbackItemDto,
@@ -9,6 +10,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../lib/auth.js";
 import { NotFoundError } from "../lib/errors.js";
+import { enqueueDirectWhatsappJob } from "../lib/queues.js";
 
 export async function registerFeedbackRoutes(app: FastifyInstance) {
   // BE-18: Public customer feedback submission with smart routing (>=4 Google Review, <=3 Internal)
@@ -106,6 +108,8 @@ export async function registerFeedbackRoutes(app: FastifyInstance) {
         comment: row.comment,
         routedTo: row.routedTo === "GOOGLE_REVIEW" ? "GOOGLE_REVIEW" : "INTERNAL",
         isResolved: row.isResolved,
+        resolutionNote: row.resolutionNote ?? null,
+        repliedAt: row.repliedAt ? row.repliedAt.toISOString() : null,
         createdAt: row.createdAt.toISOString(),
       }));
 
@@ -138,7 +142,12 @@ export async function registerFeedbackRoutes(app: FastifyInstance) {
 
       const updated = await prisma.feedback.update({
         where: { id },
-        data: { isResolved: body.isResolved },
+        data: {
+          isResolved: body.isResolved,
+          ...(body.resolutionNote !== undefined
+            ? { resolutionNote: body.resolutionNote || null }
+            : {}),
+        },
         include: {
           customer: {
             select: { name: true, phone: true },
@@ -158,8 +167,125 @@ export async function registerFeedbackRoutes(app: FastifyInstance) {
           routedTo:
             updated.routedTo === "GOOGLE_REVIEW" ? "GOOGLE_REVIEW" : "INTERNAL",
           isResolved: updated.isResolved,
+          resolutionNote: updated.resolutionNote ?? null,
+          repliedAt: updated.repliedAt ? updated.repliedAt.toISOString() : null,
           createdAt: updated.createdAt.toISOString(),
         },
+      };
+    }
+  );
+
+  // Send direct WhatsApp recovery reply to a customer from a feedback alert
+  app.post(
+    "/api/v1/feedback/:id/reply",
+    { preHandler: [requireAuth] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = ReplyFeedbackSchema.parse(request.body);
+      const merchantId = request.auth.merchantId;
+
+      const existing = await prisma.feedback.findFirst({
+        where: { id, merchantId },
+        include: {
+          customer: { select: { id: true, name: true, phone: true } },
+          merchant: { select: { name: true } },
+        },
+      });
+      if (!existing) {
+        throw new NotFoundError("Feedback entry not found");
+      }
+
+      let whatsappSent = false;
+      let remainingBalance: number | undefined;
+
+      if (existing.customerId && existing.customer?.phone) {
+        const deduction = await deductCreditsAtomic(
+          merchantId,
+          body.channel,
+          1,
+          "FEEDBACK_REPLY",
+          prisma
+        );
+        remainingBalance = deduction.balance;
+
+        const now = new Date();
+        const conversation = await prisma.whatsappConversation.upsert({
+          where: {
+            merchantId_customerId: {
+              merchantId,
+              customerId: existing.customerId,
+            },
+          },
+          create: {
+            merchantId,
+            customerId: existing.customerId,
+            lastMessageAt: now,
+            unreadCount: 0,
+          },
+          update: { lastMessageAt: now },
+        });
+
+        const recentInbound = await prisma.whatsappMessage.findFirst({
+          where: {
+            conversationId: conversation.id,
+            direction: "INBOUND",
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          select: { id: true },
+        });
+
+        const msg = await prisma.whatsappMessage.create({
+          data: {
+            conversationId: conversation.id,
+            direction: "OUTBOUND",
+            body: body.message,
+          },
+        });
+
+        await enqueueDirectWhatsappJob({
+          merchantId,
+          conversationId: conversation.id,
+          whatsappMessageId: msg.id,
+          channel: body.channel,
+          toPhone: existing.customer.phone,
+          body: body.message,
+          useTemplate: !recentInbound,
+          customerName: existing.customer.name,
+          storeName: existing.merchant?.name,
+        });
+        whatsappSent = true;
+      }
+
+      const updated = await prisma.feedback.update({
+        where: { id: existing.id },
+        data: {
+          resolutionNote: body.message,
+          repliedAt: new Date(),
+          isResolved: body.markResolved,
+        },
+        include: {
+          customer: { select: { name: true, phone: true } },
+        },
+      });
+
+      return {
+        feedback: {
+          id: updated.id,
+          merchantId: updated.merchantId,
+          customerId: updated.customerId,
+          customerName: updated.customer?.name ?? null,
+          customerPhone: updated.customer?.phone ?? null,
+          rating: updated.rating,
+          comment: updated.comment,
+          routedTo:
+            updated.routedTo === "GOOGLE_REVIEW" ? "GOOGLE_REVIEW" : "INTERNAL",
+          isResolved: updated.isResolved,
+          resolutionNote: updated.resolutionNote ?? null,
+          repliedAt: updated.repliedAt ? updated.repliedAt.toISOString() : null,
+          createdAt: updated.createdAt.toISOString(),
+        },
+        whatsappSent,
+        remainingBalance,
       };
     }
   );

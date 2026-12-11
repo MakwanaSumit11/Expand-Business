@@ -277,81 +277,117 @@ export function CreditsBalanceSection() {
   }
 
   const anyAutoRefillOn = wallets.some((w) => w.autoRefillEnabled);
+  const totalCredits = CHANNEL_META.reduce(
+    (sum, meta) => sum + getBalance(meta.key),
+    0
+  );
 
   return (
-    <section className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex items-center gap-2">
-          <Coins className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
-          <h2 className="text-[15px] font-semibold text-slate-900">
-            Your Credits Balance
-          </h2>
-          <button
-            type="button"
-            aria-label="About credits balance"
-            onClick={() => setShowInfo((v) => !v)}
-            className="text-slate-500 hover:text-slate-800"
-          >
-            <Info className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-
-          {showInfo && (
-            <div className="absolute top-7 left-0 z-20 w-72 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 shadow-lg">
-              Credits are used to send automated and one-time campaigns across
-              SMS, Email, WhatsApp Utility, and WhatsApp Marketing.
+    <section className="overflow-hidden rounded-2xl border border-teal-200/80 bg-gradient-to-br from-white via-teal-50/25 to-cyan-50/40 shadow-[0_6px_24px_-8px_rgba(0,140,149,0.14)]">
+      <div className="h-1 w-full bg-gradient-to-r from-[#008C95] via-teal-500 to-cyan-400" />
+      <div className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex flex-wrap items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600/10 text-[#008C95]">
+              <Coins className="h-4 w-4" strokeWidth={2} />
             </div>
-          )}
+            <h2 className="text-[15px] font-semibold text-slate-900">
+              Your Credits Balance
+            </h2>
+            {!loading && (
+              <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                {totalCredits.toLocaleString("en-IN")} Total Credits
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="About credits balance"
+              onClick={() => setShowInfo((v) => !v)}
+              className="text-slate-500 hover:text-slate-800"
+            >
+              <Info className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+
+            {showInfo && (
+              <div className="absolute top-9 left-0 z-20 w-72 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 shadow-lg">
+                Credits are used to send automated and one-time campaigns across
+                SMS, Email, WhatsApp Utility, and WhatsApp Marketing.
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                openAutoRefillForChannel(autoChannel);
+                setShowAutoRefillModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#22D3EE] bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-cyan-50/60"
+            >
+              <Zap className="h-3.5 w-3.5 text-slate-700" strokeWidth={2} />
+              <span>
+                {anyAutoRefillOn ? "Auto Refill: On" : "Auto Refill Credits"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRefillError(null);
+                setShowRefillModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#008C95] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#007880]"
+            >
+              <ShoppingCart className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Refill Credits</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              openAutoRefillForChannel(autoChannel);
-              setShowAutoRefillModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#22D3EE] bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-cyan-50/60"
-          >
-            <Zap className="h-3.5 w-3.5 text-slate-700" strokeWidth={2} />
-            <span>
-              {anyAutoRefillOn ? "Auto Refill: On" : "Auto Refill Credits"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setRefillError(null);
-              setShowRefillModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#008C95] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#007880]"
-          >
-            <ShoppingCart className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>Refill Credits</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="rounded-2xl bg-[#F8FAFC] p-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {CHANNEL_META.map((meta) => {
             const wallet = wallets.find((w) => w.channel === meta.key);
+            const balance = getBalance(meta.key);
+            const isWhatsapp =
+              meta.key === "WHATSAPP_MARKETING" ||
+              meta.key === "WHATSAPP_UTILITY";
+            const isLow = !loading && isWhatsapp && balance < 50;
             return (
               <div
                 key={meta.key}
-                className="rounded-xl bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                className={`rounded-xl border bg-white px-4 py-4 transition-all hover:shadow-sm ${
+                  isLow
+                    ? "border-amber-300 ring-1 ring-amber-100"
+                    : "border-slate-200/80 hover:border-teal-200"
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="text-[22px] leading-tight font-bold text-slate-900">
-                    {loading ? "—" : getBalance(meta.key)}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[24px] leading-tight font-bold text-slate-900">
+                    {loading ? "—" : balance.toLocaleString("en-IN")}
                   </div>
-                  {wallet?.autoRefillEnabled && (
-                    <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-cyan-700">
-                      Auto
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {isLow && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRefillChannel(meta.key);
+                          setRefillError(null);
+                          setShowRefillModal(true);
+                        }}
+                        className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-200"
+                      >
+                        Low · Top up
+                      </button>
+                    )}
+                    {wallet?.autoRefillEnabled && (
+                      <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-cyan-700">
+                        Auto
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-2.5 flex items-center gap-2">
                   <CreditChannelIcon channel={meta.key} />
                   <span
                     className={`text-[13px] font-medium text-slate-700 ${
